@@ -274,6 +274,23 @@ absent data. For the port:
   way the game must know which game its pack came from, the same need as
   the per-game HUD names and the pack check.
 
+As coded (2027-01-01):
+
+- A pack's game: `source::Build::game()` and `Source::game()` (Fighters
+  Anthology when the entry is missing or names no reviewed build, as for
+  every earlier pack). `Assets::game` holds it; the app hands it to the
+  audio with `Audio::set_game`.
+- `aircraft::combat_resources(game)` leaves out
+  `FIGHTERS_ANTHOLOGY_ONLY_COMBAT_RESOURCES` for ATF Gold; the importer
+  (`dependencies_for`) and the pack check use it.
+- `blast::sounds_in(game, kind)` and `blast::recording_in` give ATF Gold's
+  rows 28 to 33 `&AIREXP1` and `&AIREXP2`; the spatial audio plays by the
+  pack's game. Every other number of the table is shared, so the drawing,
+  sizes and sound distances are unchanged. `recording` stays Fighters
+  Anthology's, for the offline tools and tests.
+- With this the disc import passes every combat check and stops in the
+  pack check at `UKR.T2` (item 4 of Remaining import gaps).
+
 ## Remaining import gaps (survey)
 
 Research run of 2027-01-01 against the mounted ATF Gold disc, after the

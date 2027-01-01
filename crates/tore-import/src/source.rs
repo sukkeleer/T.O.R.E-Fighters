@@ -68,6 +68,14 @@ impl Build {
         }
     }
 
+    /// The game the build belongs to.
+    pub fn game(self) -> tore_formats::executable::Game {
+        match self {
+            Self::Disc10 | Self::V102F => tore_formats::executable::Game::FightersAnthology,
+            Self::AtfDisc100 | Self::AtfPatch2 => tore_formats::executable::Game::AtfGold,
+        }
+    }
+
     /// The build named by `name` (as in [`Build::name`]).
     pub fn from_name(name: &str) -> Option<Self> {
         [Self::Disc10, Self::V102F, Self::AtfDisc100, Self::AtfPatch2]
@@ -188,6 +196,15 @@ impl Source {
         }
     }
 
+    /// The game the import came from. A pack with no known build is from
+    /// Fighters Anthology: every import before ATF Gold was recognised is.
+    pub fn game(&self) -> tore_formats::executable::Game {
+        self.build.map_or(
+            tore_formats::executable::Game::FightersAnthology,
+            Build::game,
+        )
+    }
+
     /// One line for an operator or a log: `Fighters Anthology 1.02F, imported
     /// by T.O.R.E 0.1.4 (48d62dac)`, with "an unknown T.O.R.E" or "an unknown
     /// Fighters Anthology build" where a half is unknown.
@@ -263,6 +280,22 @@ mod tests {
 
     fn report(line: &str) -> String {
         format!("T.O.R.E-Fighters menu import v1\nOnly selected.\nSource: disc x\n{line}\n")
+    }
+
+    #[test]
+    fn a_source_names_its_game_and_an_unknown_one_is_fighters_anthology() {
+        use tore_formats::executable::Game;
+        for (build, game) in [
+            (Build::Disc10, Game::FightersAnthology),
+            (Build::V102F, Game::FightersAnthology),
+            (Build::AtfDisc100, Game::AtfGold),
+            (Build::AtfPatch2, Game::AtfGold),
+        ] {
+            assert_eq!(build.game(), game);
+            let source = Source::parse(&Source::of_import(build).encode()).unwrap();
+            assert_eq!(source.game(), game);
+        }
+        assert_eq!(Source::UNKNOWN.game(), Game::FightersAnthology);
     }
 
     #[test]

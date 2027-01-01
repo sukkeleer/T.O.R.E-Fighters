@@ -1,4 +1,5 @@
 //! Bounded BRF data recovery and aircraft dependency selection. Never executes modules.
+use crate::executable::Game;
 use crate::{Archive, Result, invalid};
 use std::collections::{BTreeMap, BTreeSet};
 #[path = "aircraft_corrections.rs"]
@@ -1903,7 +1904,32 @@ pub fn dependencies(
     aircraft: &[AircraftId],
     weapons: bool,
 ) -> Result<BTreeSet<String>> {
-    Ok(dependency_report(archives, aircraft, weapons)?.resources)
+    dependencies_for(archives, aircraft, weapons, Game::FightersAnthology)
+}
+
+/// [`dependencies`] for `game`: its combat resources ([`combat_resources`]).
+pub fn dependencies_for(
+    archives: &[&Archive],
+    aircraft: &[AircraftId],
+    weapons: bool,
+    game: Game,
+) -> Result<BTreeSet<String>> {
+    Ok(dependency_report_for(archives, aircraft, weapons, game)?.resources)
+}
+
+/// The recordings of [`COMBAT_RESOURCES`] that only Fighters Anthology's
+/// explosion table names (types 28 to 33). ATF Gold's table plays
+/// `&AIREXP1` and `&AIREXP2` in those rows, and its archives carry neither
+/// of these (spec-derived, docs/spec/atf-gold-import.md, Explosion table).
+pub const FIGHTERS_ANTHOLOGY_ONLY_COMBAT_RESOURCES: [&str; 3] =
+    ["&AIREXP3.11K", "&AIREXP4.11K", "&AIREXP5.11K"];
+
+/// The shared combat resources `game` carries: [`COMBAT_RESOURCES`], less
+/// [`FIGHTERS_ANTHOLOGY_ONLY_COMBAT_RESOURCES`] for ATF Gold.
+pub fn combat_resources(game: Game) -> impl Iterator<Item = &'static str> {
+    COMBAT_RESOURCES.iter().copied().filter(move |name| {
+        game == Game::FightersAnthology || !FIGHTERS_ANTHOLOGY_ONLY_COMBAT_RESOURCES.contains(name)
+    })
 }
 
 /// FA GRAPHICInit (0x442c00) and shared effect audio references.
@@ -2004,6 +2030,16 @@ pub fn dependency_report(
     aircraft: &[AircraftId],
     weapons: bool,
 ) -> Result<DependencyReport> {
+    dependency_report_for(archives, aircraft, weapons, Game::FightersAnthology)
+}
+
+/// [`dependency_report`] for `game`: its combat resources ([`combat_resources`]).
+pub fn dependency_report_for(
+    archives: &[&Archive],
+    aircraft: &[AircraftId],
+    weapons: bool,
+    game: Game,
+) -> Result<DependencyReport> {
     let catalog: BTreeSet<String> = archives
         .iter()
         .flat_map(|a| a.entries.keys().cloned())
@@ -2068,9 +2104,9 @@ pub fn dependency_report(
         selected.insert("PALETTE.PAL".into());
     }
     if weapons || !aircraft.is_empty() {
-        for &name in COMBAT_RESOURCES {
+        for name in combat_resources(game) {
             if !catalog.contains(name) {
-                return Err(invalid(&format!("FA combat profile missing {name}")));
+                return Err(invalid(&format!("combat profile missing {name}")));
             }
             selected.insert(name.into());
         }
@@ -2699,6 +2735,17 @@ mod profile_tests {
         // F31E.PT is the X-31 desert skin since VAR-1 (its own key); F14B is no record.
         assert_eq!(AircraftId::parse("F31E.PT").unwrap(), AircraftId::F31e);
         assert!(AircraftId::parse("F14B.PT").is_err());
+    }
+    #[test]
+    fn atf_gold_combat_resources_leave_out_the_fighters_anthology_recordings() {
+        let fa: Vec<_> = combat_resources(Game::FightersAnthology).collect();
+        assert_eq!(fa, COMBAT_RESOURCES);
+        let atf: Vec<_> = combat_resources(Game::AtfGold).collect();
+        assert_eq!(atf.len(), COMBAT_RESOURCES.len() - 3);
+        for name in FIGHTERS_ANTHOLOGY_ONLY_COMBAT_RESOURCES {
+            assert!(fa.contains(&name) && !atf.contains(&name), "{name}");
+        }
+        assert!(atf.contains(&"&AIREXP1.11K") && atf.contains(&"&AIREXP2.11K"));
     }
     #[test]
     fn each_game_imports_its_own_aircraft_list() {

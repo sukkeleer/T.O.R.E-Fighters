@@ -122,10 +122,11 @@ pub fn import_with_progress<T>(
         source.archive(source.game.art_archive())?,
         source.archive(source.game.data_archive())?,
     ];
-    let aircraft_names = tore_formats::aircraft::dependencies(
+    let aircraft_names = tore_formats::aircraft::dependencies_for(
         &aircraft_libs.iter().collect::<Vec<_>>(),
         tore_formats::aircraft::AircraftId::imported(expected),
         true,
+        expected,
     )?;
     // Only the theaters this game carries in full: ATF Gold's leftover
     // Kurile, Ukraine and Vietnam layouts have no grid or textures.

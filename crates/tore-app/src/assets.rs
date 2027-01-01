@@ -20,6 +20,9 @@ pub struct Assets {
     pub sounds: BTreeMap<String, Vec<u8>>,
     pub music_scores: BTreeMap<String, Vec<u8>>,
     pub palette: [[u8; 3]; 256],
+    /// The game the pack was imported from, by its source entry; Fighters
+    /// Anthology when the entry is missing or names no reviewed build.
+    pub game: tore_formats::executable::Game,
 }
 /// A finished import: the decoded assets and the plain-words summary the
 /// locate screen shows. The same facts are in `import-report.txt` in full.
@@ -77,6 +80,13 @@ fn is_vegetation_resource(name: &str) -> bool {
 impl Assets {
     fn decode(resources: &tore_import::Resources) -> AppResult<Self> {
         tore_import::check_markers(resources)?;
+        let game = resources
+            .get(tore_import::source::RESOURCE)
+            .and_then(|bytes| tore_import::source::Source::parse(bytes))
+            .map_or(
+                tore_formats::executable::Game::FightersAnthology,
+                |source| source.game(),
+            );
         // The dedicated server does not ask for this; the game does, because
         // the multiplayer screens draw art an older import did not keep.
         tore_import::check_multiplayer_marker(resources)?;
@@ -86,7 +96,7 @@ impl Assets {
                 .ok_or_else(|| format!("cache missing ordnance sound {name}; re-import media"))?;
             tore_formats::pcm::Pcm::parse(name, bytes)?;
         }
-        for &name in tore_formats::aircraft::COMBAT_RESOURCES {
+        for name in tore_formats::aircraft::combat_resources(game) {
             if !resources.contains_key(name) {
                 return Err(
                     format!("cache missing combat resource {name}; re-import media").into(),
@@ -250,6 +260,7 @@ impl Assets {
                 .ok_or("cache predates creator options; re-import media")?,
         )?;
         Ok(Self {
+            game,
             creator_options,
             theater_resources: resources
                 .iter()

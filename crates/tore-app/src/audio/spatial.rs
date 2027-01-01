@@ -1,6 +1,7 @@
 //! Original recordings driven by the device-independent acoustic model.
 use super::{Clip, Voice};
 use std::{collections::BTreeMap, sync::Arc};
+use tore_formats::executable::Game;
 use tore_sim::acoustics::{self, Arrival, Emission, Field, Kind, Listener, Mix, Passes, Source};
 
 struct SpatialVoice {
@@ -203,6 +204,8 @@ impl Stereo {
 pub(super) struct Scene {
     /// Set by the mixer from the Sound/Music Prefs.
     pub stereo: Stereo,
+    /// The game the pack came from, which picks explosion recordings.
+    pub game: Game,
     field: Field<Arc<Clip>>,
     passes: Passes,
     voices: Vec<SpatialVoice>,
@@ -213,6 +216,7 @@ impl Scene {
     pub fn clear(&mut self) {
         *self = Self {
             stereo: self.stereo,
+            game: self.game,
             ..Self::default()
         };
     }
@@ -331,7 +335,7 @@ impl Scene {
         for event in emissions.iter().chain(&passes) {
             let name = match event.kind {
                 Kind::Blast(kind) => {
-                    match tore_sim::combat::blast::recording(kind, event.position) {
+                    match tore_sim::combat::blast::recording_in(self.game, kind, event.position) {
                         Some(name) => name,
                         None => continue,
                     }

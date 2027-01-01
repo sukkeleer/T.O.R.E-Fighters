@@ -23,8 +23,11 @@ pub enum Build {
 }
 
 /// Which game of the engine family an executable belongs to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Fighters Anthology is the default: every pack and tape made before ATF
+/// Gold was recognised comes from it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Game {
+    #[default]
     FightersAnthology,
     AtfGold,
 }

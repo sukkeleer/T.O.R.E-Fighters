@@ -15329,7 +15329,10 @@ Weather: --weather-condition 0..5 selects one of the six source choices (clear, 
             &assets.music_scores,
             &assets.theater_resources,
         ) {
-            Ok(audio) => Some(audio),
+            Ok(audio) => {
+                audio.set_game(assets.game);
+                Some(audio)
+            }
             Err(error) => {
                 log::warn!("Continuing without audio: {error}");
                 None

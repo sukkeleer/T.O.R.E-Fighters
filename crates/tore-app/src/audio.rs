@@ -792,6 +792,11 @@ impl Audio {
     ) -> AppResult<Self> {
         Self::create(sounds, scripts, resources, true)
     }
+    /// Which game's explosion recordings the mixer plays: the pack's game
+    /// (`Assets::game`). Fighters Anthology until set.
+    pub fn set_game(&self, game: tore_formats::executable::Game) {
+        self.mixer.lock().expect("audio mutex").spatial.game = game;
+    }
     pub fn offline_radio_active(&self) -> bool {
         !self
             .mixer

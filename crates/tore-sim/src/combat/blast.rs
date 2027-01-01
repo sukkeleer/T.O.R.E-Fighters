@@ -3,6 +3,7 @@
 //! changes damage, sensors, flight or AI, and the variety rolls use their
 //! own stream so combat randomness is untouched.
 use crate::attitude::Vector;
+use tore_formats::executable::Game;
 
 /// One original explosion type: its size before the size roll, how long its
 /// animation plays, whether it sits on the surface, the recordings it picks
@@ -106,6 +107,18 @@ pub fn explosion(kind: u8) -> Option<&'static Explosion> {
 /// Every recording any explosion type can play.
 pub fn recordings() -> impl Iterator<Item = &'static str> {
     TABLE.iter().flat_map(|e| e.sounds.iter().copied())
+}
+
+/// The recordings explosion `kind` draws from in `game`. ATF Gold's table
+/// (`0x4e6b00` on the disc, `0x4d72c0` in Patch 2) equals FA's row for row
+/// except that types 28 to 33 play only `&AIREXP1` and `&AIREXP2`
+/// (spec-derived, docs/spec/atf-gold-import.md, Explosion table).
+pub fn sounds_in(game: Game, kind: u8) -> Option<&'static [&'static str]> {
+    let row = explosion(kind)?;
+    Some(match game {
+        Game::AtfGold if (28..=33).contains(&kind) => AIR,
+        _ => row.sounds,
+    })
 }
 
 /// The explosion type whose recordings and distances a flak burst sounds
@@ -261,13 +274,18 @@ pub fn rolled_size(kind: u8, position: Vector) -> u8 {
     })
 }
 
-/// The recording one explosion plays.
+/// The recording one explosion plays, from Fighters Anthology's table.
 pub fn recording(kind: u8, position: Vector) -> Option<&'static str> {
+    recording_in(Game::FightersAnthology, kind, position)
+}
+
+/// The recording one explosion plays in `game` ([`sounds_in`]).
+pub fn recording_in(game: Game, kind: u8, position: Vector) -> Option<&'static str> {
     if kind == JETTISON {
         return Some(JETTISON_SOUND);
     }
-    let e = explosion(kind)?;
-    Some(e.sounds[usize::from(pick(position, 2, e.sounds.len() as u16))])
+    let sounds = sounds_in(game, kind)?;
+    Some(sounds[usize::from(pick(position, 2, sounds.len() as u16))])
 }
 
 /// Which of the three `CRATERS.PIC` styles a crater shows.
@@ -317,6 +335,31 @@ impl Mark {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atf_gold_rows_play_only_the_recordings_it_carries() {
+        let absent = tore_formats::aircraft::FIGHTERS_ANTHOLOGY_ONLY_COMBAT_RESOURCES;
+        for kind in FIRST..=LAST {
+            let fa = sounds_in(Game::FightersAnthology, kind).unwrap();
+            let atf = sounds_in(Game::AtfGold, kind).unwrap();
+            assert_eq!(fa, explosion(kind).unwrap().sounds);
+            if (28..=33).contains(&kind) {
+                assert_eq!(atf, ["&AIREXP1.11K", "&AIREXP2.11K"], "type {kind}");
+            } else {
+                assert_eq!(atf, fa, "type {kind}");
+            }
+            assert!(atf.iter().all(|name| !absent.contains(name)), "type {kind}");
+            for x in 0..40 {
+                let at = [f64::from(x) * 37., 11., -5.];
+                assert!(atf.contains(&recording_in(Game::AtfGold, kind, at).unwrap()));
+                assert_eq!(
+                    recording(kind, at),
+                    recording_in(Game::FightersAnthology, kind, at)
+                );
+            }
+        }
+        assert_eq!(sounds_in(Game::AtfGold, LAST + 1), None);
+    }
 
     #[test]
     fn table_covers_types_15_to_38_with_the_original_sounds_and_distances() {
