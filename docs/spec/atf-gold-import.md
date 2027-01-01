@@ -239,6 +239,41 @@ D. **Record differences (research).** Compare the same-named ATF and FA
    records field by field wherever T.O.R.E has a reviewed correction or
    station change, so those tunings are kept only where they still fit.
 
+## Explosion table
+
+Research of 2027-01-01, same method as the flares: strings, then the
+pointers to them, then the record run. Layout as in
+[explosions](../formats/explosions.md) (48-byte records, types 15 to 38).
+
+| Build | Table base (type 0) | Type 15 record | Index code |
+| --- | --- | --- | --- |
+| ATF Gold 1.00 (disc) | `0x4e6b00` | `0x4e6dd0` | `0x48ace4`: `lea ebp,[eax+eax*2+0x4e6b00]` |
+| ATF Gold 1.00F Patch 2 | `0x4d72c0` | `0x4d7590` | `0x43cdb4`: `lea ebp,[eax+eax*2+0x4d72c0]` |
+
+The Windows 11 fix leaves the data section unchanged, so the fixed
+`atf.exe` carries the Patch 2 table at the same address. FA's table is at
+`0x4f46c8`.
+
+Both builds hold the same 24 records (types 15 to 38; type 39 is not a
+record), and every value T.O.R.E models (size, lifetime, surface flag,
+full and silent distances) equals FA's row for row. The recordings differ
+in six rows only:
+
+| Types | FA (`tore-sim` `combat/blast.rs`) | ATF Gold |
+| --- | --- | --- |
+| 28, 29 (heavy flak) | `&AIREXP1`, `2`, `4`, `5` | `&AIREXP1`, `2` |
+| 30 to 33 (aircraft destroyed and its substitutes) | `&AIREXP1`, `2`, `3` | `&AIREXP1`, `2` |
+
+So the three recordings the import misses are FA-only by design, not
+absent data. For the port:
+
+- `aircraft::COMBAT_RESOURCES` needs a per-game form without `&AIREXP3`,
+  `4` and `5` for ATF Gold (import and pack check).
+- `combat/blast.rs` needs ATF Gold's six rows, or the rows read from the
+  executable at import as the flare layout is (`TORE_FLARE_V1`). Either
+  way the game must know which game its pack came from, the same need as
+  the per-game HUD names and the pack check.
+
 ## Remaining import gaps (survey)
 
 Research run of 2027-01-01 against the mounted ATF Gold disc, after the
@@ -279,8 +314,8 @@ What this means for the port, in order:
    in-flight music is unavailable from the disc (optional; an installed
    folder has it loose). Fighters Anthology's music archives are stored
    entries.
-2. Explosion table: find ATF Gold's explosion table in `atf.exe`, as the
-   flare table was found, or keep FA's with the three sounds absent.
+2. (Researched, see Explosion table.) Explosion table: ATF Gold's table
+   equals FA's except that six rows drop `&AIREXP3`, `4` and `5`.
 3. Ground-target templates: find ATF Gold's template table in `atf.exe`
    (research, like the creator lists).
 4. Pack check per game: read the game from the pack's source entry and
