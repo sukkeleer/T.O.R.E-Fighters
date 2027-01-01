@@ -105,13 +105,61 @@ Optional for import. Not yet looked for: the Fighters Anthology stem table
 (`radio::STEMS`) is a list of 8-byte phrase/recording pointer pairs; ATF
 Gold's wing and airport speech needs its own pass.
 
+## Archive map
+
+ATF Gold ships six EALIB archives. Counts are entries in each archive's own
+directory; no name appears in more than one archive, so every resource has
+exactly one home.
+
+| ATF Gold | Entries | Holds | Where | Fighters Anthology role |
+|---|---|---|---|---|
+| `ATF_1.LIB` | 959 | art: 947 PIC, 12 FNT | installed; disc `SETUP.ESA` | `FA_1.LIB` |
+| `ATF_2.LIB` | 4,187 | everything the game runs on: shapes, type files, missions, theaters (4 T2), dialogs, menus, sounds, 102 XMI and 9 MUS scores | installed; disc `SETUP.ESA` | `FA_2.LIB` |
+| `ATF_4B.LIB` | 100 | recorded in-flight music, `AIRnnn.11K` | installed; disc `SETUP.ESA` | optional recorded music (`FA_4B.LIB`) |
+| `ATF_10.LIB` | 91 | recorded menu, briefing, win and lose music (all 22 names in `music::MAIN`/`BRIEF`/`WIN`/`LOSE`), aircraft narration, 35 CB8 films | disc only, loose beside `SETUP.ESA` | optional recorded music (`FA_4D.LIB`) |
+| `ATF_3.LIB` | 831 | 244 INF reference entries, 587 PIC | disc only, loose | none yet |
+| `ATF_4C.LIB` | 41 | campaign medals, promotions and end screens with their speech | disc only, loose | none yet |
+
+Every name the importer asks for by name, checked against the archive
+directories (extraction tools that rewrite `&` to `_` on disk hide this; the
+archives use `&` like Fighters Anthology):
+
+| Importer list | Found | Archive | Absent in ATF Gold |
+|---|---|---|---|
+| `MENU_ART` | 39 of 42 | `ATF_1` | `CHOOSEV.PIC`, `CHOOSEU.PIC`, `CHOOSEM.PIC` |
+| `MENU_DATA` | 10 of 10 | `ATF_2` | |
+| `DEBRIEF_ART` | 7 of 9 | `ATF_1` | `DEBSCU.PIC`, `DEBSCV.PIC` |
+| `DEBRIEF_DATA` | 4 of 4 | `ATF_2` | |
+| `MULTIPLAYER_ART` | 35 of 35 | `ATF_1` | |
+| `MULTIPLAYER_DATA` | 25 of 26 | `ATF_2` | `MC_NATF.DLG` |
+| `SLIDER_ART` | 3 of 3 | `ATF_1` | |
+| ejection `RESOURCES` | 16 of 17 | `ATF_2` | `KBAIL.SEQ` |
+| music scores | 9 of 9 | `ATF_2` | |
+| recorded music tracks | 22 of 22 | `ATF_10` | |
+| creator resources | 18 of 18 | `ATF_1`, `ATF_2` | |
+
+The resources chosen by content rather than name (aircraft dependencies,
+theater scenes, ground targets, radio speech) are read from `ATF_1` and
+`ATF_2` together, as from `FA_1` and `FA_2`; which of them resolve is found
+by running the import.
+
+Unresolved: what a player sees in Fighters Anthology where the seven absent
+files are used (three aircraft-choice screen variants, two debrief screens,
+one multiplayer dialog, one ejection sequence), and whether ATF Gold shows
+something else there.
+
 ## What the import needs
 
 1. Two ATF build identities with the addresses above, kept apart from the
    two `FA.EXE` builds so a Fighters Anthology pack can never be read with
    ATF addresses.
-2. A creator contract per game: the same 33 + 16 list shape for Fighters
+2. (Done.) A creator contract per game: the same 33 + 16 list shape for Fighters
    Anthology, and 33 + 4 with counts 20/4 for ATF Gold, or a cache format
    that carries its own counts.
-3. Reading ATF content from ATF archives (`ATF_1.LIB`, `ATF_2.LIB`, ...):
-   the archive map is the next research step.
+3. Archive names by game: `ATF_1.LIB` where the importer reads `FA_1.LIB`,
+   `ATF_2.LIB` for `FA_2.LIB`, and `ATF_4B.LIB` and `ATF_10.LIB` as the
+   optional recorded music. From a disc, `ATF_10.LIB` is a loose file beside
+   the container, not a container entry, so a disc source must also look
+   beside its container.
+4. A fallback where the seven absent files are used, or leaving those
+   screens out for ATF Gold.
