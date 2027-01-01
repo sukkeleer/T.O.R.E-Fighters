@@ -156,10 +156,16 @@ something else there.
 2. (Done.) A creator contract per game: the same 33 + 16 list shape for Fighters
    Anthology, and 33 + 4 with counts 20/4 for ATF Gold, or a cache format
    that carries its own counts.
-3. Archive names by game: `ATF_1.LIB` where the importer reads `FA_1.LIB`,
+3. (Done.) Archive names by game: `ATF_1.LIB` where the importer reads `FA_1.LIB`,
    `ATF_2.LIB` for `FA_2.LIB`, and `ATF_4B.LIB` and `ATF_10.LIB` as the
    optional recorded music. From a disc, `ATF_10.LIB` is a loose file beside
    the container, not a container entry, so a disc source must also look
    beside its container.
 4. A fallback where the seven absent files are used, or leaving those
    screens out for ATF Gold.
+5. An aircraft list per game. The importer resolves a fixed list of 70
+   Fighters Anthology aircraft and stops at the first absent one. ATF Gold
+   carries 105 `.PT` files; 58 of the 70 are among them. Absent: `A310`,
+   `A4E`, `A7V`, `AH64`, `B747`, `CH47`, `F22N`, `F4B`, `F4J`, `M25`,
+   `MIG17F`, `V22`. ATF-only aircraft (for example `B2`, `F16C`, `ASTOVL`,
+   the drones) are not on the list at all.

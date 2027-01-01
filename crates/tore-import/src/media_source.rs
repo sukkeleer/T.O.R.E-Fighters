@@ -84,12 +84,34 @@ impl Game {
             Game::AtfGold => "ATF.EXE",
         }
     }
+    /// The required archive of menu, debrief and multiplayer art.
+    /// `ATF_1.LIB` plays `FA_1.LIB`'s part (spec: atf-gold-import.md, Archive map).
+    pub fn art_archive(self) -> &'static str {
+        match self {
+            Game::FightersAnthology => "FA_1.LIB",
+            Game::AtfGold => "ATF_1.LIB",
+        }
+    }
+    /// The required archive of game data, dialogs and sounds.
+    /// `ATF_2.LIB` plays `FA_2.LIB`'s part.
+    pub fn data_archive(self) -> &'static str {
+        match self {
+            Game::FightersAnthology => "FA_2.LIB",
+            Game::AtfGold => "ATF_2.LIB",
+        }
+    }
+    /// The optional recorded-music archives. ATF Gold keeps its in-flight clips
+    /// in `ATF_4B.LIB` and its menu, briefing and outcome tracks in `ATF_10.LIB`,
+    /// which lies loose on the disc beside the container.
+    pub fn music_archives(self) -> [&'static str; 2] {
+        match self {
+            Game::FightersAnthology => ["FA_4B.LIB", "FA_4D.LIB"],
+            Game::AtfGold => ["ATF_4B.LIB", "ATF_10.LIB"],
+        }
+    }
     /// The loose files that make a folder an installed copy of this game.
     fn installed_files(self) -> [&'static str; 3] {
-        match self {
-            Game::FightersAnthology => ["FA_1.LIB", "FA_2.LIB", "FA.EXE"],
-            Game::AtfGold => ["ATF_1.LIB", "ATF_2.LIB", "ATF.EXE"],
-        }
+        [self.art_archive(), self.data_archive(), self.executable()]
     }
     /// The game a container holds: ATF Gold when it carries `ATF.EXE`,
     /// otherwise Fighters Anthology, as before ATF Gold was recognised.
@@ -311,45 +333,49 @@ impl MediaSource {
         Ok(esa::Container::open(path)?)
     }
 
-    /// A required archive, `FA_1.LIB` or `FA_2.LIB`. A disc archive is served in
-    /// place from inside the container; nothing is copied.
-    pub fn archive(&self, name: &str) -> ImportResult<Archive> {
-        match self.kind {
-            Kind::Installed => {
-                let path = named(&files(&self.path)?, name)
-                    .cloned()
-                    .ok_or_else(|| format!("{}: missing {name}", self.path.display()))?;
-                Archive::open(&path).map_err(|error| unreadable_archive(&path, name, &error))
-            }
-            Kind::Disc => self
-                .container()?
-                .archive(name)
-                .map_err(|error| unreadable_archive(&self.path, name, &error)),
+    /// A loose archive in the source's folder, whatever its case. On a disc this
+    /// is an archive that lies beside the container instead of inside it
+    /// (ATF Gold's `ATF_10.LIB`).
+    fn loose_archive(&self, name: &str) -> ImportResult<Option<Archive>> {
+        match named(&files(&self.path)?, name).cloned() {
+            Some(path) => Archive::open(&path)
+                .map(Some)
+                .map_err(|error| unreadable_archive(&path, name, &error)),
+            None => Ok(None),
         }
     }
 
-    /// An archive the importer can do without, `FA_4B.LIB` or `FA_4D.LIB`.
-    /// `Ok(None)` means the source does not carry it; an error means it is there
-    /// but could not be read.
-    pub fn optional_archive(&self, name: &str) -> ImportResult<Option<Archive>> {
-        match self.kind {
-            Kind::Installed => match named(&files(&self.path)?, name).cloned() {
-                Some(path) => Archive::open(&path)
-                    .map(Some)
-                    .map_err(|error| unreadable_archive(&path, name, &error)),
-                None => Ok(None),
-            },
-            Kind::Disc => {
-                let container = self.container()?;
-                if container.entry(name).is_none() {
-                    return Ok(None);
-                }
-                container
+    /// A required archive, such as `FA_1.LIB` or `ATF_2.LIB`. A disc archive is
+    /// served in place from inside the container, or from beside it when the
+    /// container does not hold it; nothing is copied.
+    pub fn archive(&self, name: &str) -> ImportResult<Archive> {
+        if self.kind == Kind::Disc {
+            let container = self.container()?;
+            if container.entry(name).is_some() {
+                return container
                     .archive(name)
-                    .map(Some)
-                    .map_err(|error| unreadable_archive(&self.path, name, &error))
+                    .map_err(|error| unreadable_archive(&self.path, name, &error));
             }
         }
+        self.loose_archive(name)?
+            .ok_or_else(|| format!("{}: missing {name}", self.path.display()).into())
+    }
+
+    /// An archive the importer can do without, one of
+    /// [`Game::music_archives`]. `Ok(None)` means the source does not carry it;
+    /// an error means it is there but could not be read. A disc looks inside
+    /// the container first, then beside it.
+    pub fn optional_archive(&self, name: &str) -> ImportResult<Option<Archive>> {
+        if self.kind == Kind::Disc {
+            let container = self.container()?;
+            if container.entry(name).is_some() {
+                return container
+                    .archive(name)
+                    .map(Some)
+                    .map_err(|error| unreadable_archive(&self.path, name, &error));
+            }
+        }
+        self.loose_archive(name)
     }
 
     /// A small file that lies loose in an installed game folder and in the
@@ -1059,6 +1085,88 @@ mod tests {
         assert_eq!(Game::AtfGold.label(), "ATF Gold");
         assert_eq!(Game::FightersAnthology.executable(), "FA.EXE");
         assert_eq!(Game::AtfGold.executable(), "ATF.EXE");
+    }
+
+    #[test]
+    fn each_game_names_its_own_archives() {
+        assert_eq!(Game::FightersAnthology.art_archive(), "FA_1.LIB");
+        assert_eq!(Game::FightersAnthology.data_archive(), "FA_2.LIB");
+        assert_eq!(
+            Game::FightersAnthology.music_archives(),
+            ["FA_4B.LIB", "FA_4D.LIB"]
+        );
+        assert_eq!(Game::AtfGold.art_archive(), "ATF_1.LIB");
+        assert_eq!(Game::AtfGold.data_archive(), "ATF_2.LIB");
+        assert_eq!(Game::AtfGold.music_archives(), ["ATF_4B.LIB", "ATF_10.LIB"]);
+    }
+
+    #[test]
+    fn a_disc_archive_beside_the_container_is_served_from_the_folder() {
+        let directory = TempDir::new();
+        directory.file(
+            "SETUP.ESA",
+            &container(&[
+                ("ATF.EXE", b"synthetic atf executable"),
+                ("ATF_2.LIB", &ealib("TWO.DLG", b"two")),
+            ]),
+        );
+        directory.file("atf_10.lib", &ealib("MENU.11K", b"menu"));
+        directory.file("ATF_1.LIB", &ealib("ONE.PIC", b"one"));
+        let source = MediaSource::detect(&directory.0).unwrap();
+        assert_eq!(source.kind, Kind::Disc);
+        // Inside the container first.
+        assert_eq!(
+            source
+                .archive("ATF_2.LIB")
+                .unwrap()
+                .read("TWO.DLG")
+                .unwrap(),
+            b"two"
+        );
+        // Beside it, whatever the case, for required and optional archives.
+        assert_eq!(
+            source
+                .archive("ATF_1.LIB")
+                .unwrap()
+                .read("ONE.PIC")
+                .unwrap(),
+            b"one"
+        );
+        let music = source.optional_archive("ATF_10.LIB").unwrap().unwrap();
+        assert_eq!(music.read("MENU.11K").unwrap(), b"menu");
+        // Neither inside nor beside.
+        assert!(source.optional_archive("ATF_4B.LIB").unwrap().is_none());
+        assert!(
+            source
+                .archive("ATF_3.LIB")
+                .err()
+                .unwrap()
+                .to_string()
+                .contains("missing ATF_3.LIB")
+        );
+    }
+
+    #[test]
+    fn an_installed_atf_gold_folder_serves_its_archives() {
+        let directory = TempDir::new();
+        directory.file("atf_1.lib", &ealib("ONE.PIC", b"one"));
+        directory.file("atf_2.lib", &ealib("TWO.DLG", b"two"));
+        directory.file("ATF_4B.LIB", &ealib("AIR001.11K", b"air"));
+        directory.file("atf.exe", b"synthetic atf executable");
+        let source = MediaSource::detect(&directory.0).unwrap();
+        assert_eq!((source.kind, source.game), (Kind::Installed, Game::AtfGold));
+        let [art, data] = [source.game.art_archive(), source.game.data_archive()];
+        assert_eq!(
+            source.archive(art).unwrap().read("ONE.PIC").unwrap(),
+            b"one"
+        );
+        assert_eq!(
+            source.archive(data).unwrap().read("TWO.DLG").unwrap(),
+            b"two"
+        );
+        let [clips, tracks] = source.game.music_archives();
+        assert!(source.optional_archive(clips).unwrap().is_some());
+        assert!(source.optional_archive(tracks).unwrap().is_none());
     }
 
     #[test]

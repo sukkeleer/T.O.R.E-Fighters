@@ -118,7 +118,10 @@ pub fn import_with_progress<T>(
     })?;
     resources.insert(SOURCE_RESOURCE.into(), Source::of_import(build).encode());
     progress(Progress::Preparing("Finding aircraft and theaters"));
-    let aircraft_libs = [source.archive("FA_1.LIB")?, source.archive("FA_2.LIB")?];
+    let aircraft_libs = [
+        source.archive(source.game.art_archive())?,
+        source.archive(source.game.data_archive())?,
+    ];
     let aircraft_names = tore_formats::aircraft::dependencies(
         &aircraft_libs.iter().collect::<Vec<_>>(),
         &tore_formats::aircraft::AircraftId::ALL,
@@ -166,8 +169,18 @@ pub fn import_with_progress<T>(
         ));
     }
     for (filename, names, debrief, multiplayer) in [
-        ("FA_1.LIB", MENU_ART, DEBRIEF_ART, MULTIPLAYER_ART),
-        ("FA_2.LIB", MENU_DATA, DEBRIEF_DATA, MULTIPLAYER_DATA),
+        (
+            source.game.art_archive(),
+            MENU_ART,
+            DEBRIEF_ART,
+            MULTIPLAYER_ART,
+        ),
+        (
+            source.game.data_archive(),
+            MENU_DATA,
+            DEBRIEF_DATA,
+            MULTIPLAYER_DATA,
+        ),
     ] {
         let lib = source.archive(filename)?;
         report.push_str(&format!(
@@ -241,7 +254,7 @@ pub fn import_with_progress<T>(
             summary.push(format!("Radio phrases unavailable: {error}"));
         }
     }
-    for filename in ["FA_4B.LIB", "FA_4D.LIB"] {
+    for filename in source.game.music_archives() {
         let lib = match source.optional_archive(filename) {
             Ok(Some(lib)) => lib,
             Ok(None) => {
