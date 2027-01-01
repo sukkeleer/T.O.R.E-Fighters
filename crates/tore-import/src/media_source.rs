@@ -1,6 +1,11 @@
 //! Fighters Anthology media sources: installed folders and disc folders, detected by content.
 //! Behaviour: docs/spec/first-run-import.md.
 //!
+//! The same detection also recognises ATF Gold, the earlier game of the same
+//! engine family, whose installed folder holds `ATF_1.LIB`, `ATF_2.LIB` and
+//! `ATF.EXE` and whose disc carries `ATF.EXE` in its installer container. Each
+//! source records which game it holds; see [`Game`].
+//!
 //! A source is always a folder. An installed folder holds `FA_1.LIB`,
 //! `FA_2.LIB` and `FA.EXE` as loose files; a disc folder holds an Electronic
 //! Arts installer container, normally `SETUP.ESA`, with the same files inside.
@@ -57,12 +62,52 @@ impl Kind {
     }
 }
 
+/// Which game of the engine family a source holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Game {
+    /// Jane's Fighters Anthology: `FA_1.LIB`, `FA_2.LIB`, `FA.EXE`.
+    FightersAnthology,
+    /// Jane's ATF Gold: `ATF_1.LIB`, `ATF_2.LIB`, `ATF.EXE`.
+    AtfGold,
+}
+impl Game {
+    pub fn label(self) -> &'static str {
+        match self {
+            Game::FightersAnthology => "Fighters Anthology",
+            Game::AtfGold => "ATF Gold",
+        }
+    }
+    /// The game executable's file name, in a folder or in the container.
+    pub fn executable(self) -> &'static str {
+        match self {
+            Game::FightersAnthology => "FA.EXE",
+            Game::AtfGold => "ATF.EXE",
+        }
+    }
+    /// The loose files that make a folder an installed copy of this game.
+    fn installed_files(self) -> [&'static str; 3] {
+        match self {
+            Game::FightersAnthology => ["FA_1.LIB", "FA_2.LIB", "FA.EXE"],
+            Game::AtfGold => ["ATF_1.LIB", "ATF_2.LIB", "ATF.EXE"],
+        }
+    }
+    /// The game a container holds: ATF Gold when it carries `ATF.EXE`,
+    /// otherwise Fighters Anthology, as before ATF Gold was recognised.
+    fn of_container(path: &Path) -> Game {
+        match esa::Container::open(path) {
+            Ok(container) if container.entry(Game::AtfGold.executable()).is_some() => Game::AtfGold,
+            _ => Game::FightersAnthology,
+        }
+    }
+}
+
 /// A folder the importer can read, with the container path when it is a disc.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MediaSource {
     /// The folder the player chose, or the folder holding the container.
     pub path: PathBuf,
     pub kind: Kind,
+    pub game: Game,
     /// The installer container, for [`Kind::Disc`] only.
     pub container: Option<PathBuf>,
 }
@@ -183,20 +228,25 @@ fn container_in(files: &[PathBuf]) -> Option<PathBuf> {
 /// Decide a folder's kind by its contents alone.
 fn detect_directory(directory: &Path) -> Result<MediaSource, DetectError> {
     let files = files(directory)?;
-    if ["FA_1.LIB", "FA_2.LIB", "FA.EXE"]
-        .iter()
-        .all(|name| named(&files, name).is_some())
-    {
-        return Ok(MediaSource {
-            path: directory.to_path_buf(),
-            kind: Kind::Installed,
-            container: None,
-        });
+    for game in [Game::FightersAnthology, Game::AtfGold] {
+        if game
+            .installed_files()
+            .iter()
+            .all(|name| named(&files, name).is_some())
+        {
+            return Ok(MediaSource {
+                path: directory.to_path_buf(),
+                kind: Kind::Installed,
+                game,
+                container: None,
+            });
+        }
     }
     match container_in(&files) {
         Some(container) => Ok(MediaSource {
             path: directory.to_path_buf(),
             kind: Kind::Disc,
+            game: Game::of_container(&container),
             container: Some(container),
         }),
         None => Err(DetectError::NotASource(directory.to_path_buf())),
@@ -228,6 +278,7 @@ impl MediaSource {
             return Ok(MediaSource {
                 path: folder.unwrap_or(Path::new(".")).to_path_buf(),
                 kind: Kind::Disc,
+                game: Game::of_container(path),
                 container: Some(path.to_path_buf()),
             });
         }
@@ -331,20 +382,20 @@ impl MediaSource {
         }
     }
 
-    /// The reviewed executable's bytes. Never executed, only read as data.
+    /// The reviewed executable's bytes (`FA.EXE` or `ATF.EXE`, by game).
+    /// Never executed, only read as data.
     pub fn executable(&self) -> ImportResult<Vec<u8>> {
+        let name = self.game.executable();
         match self.kind {
             Kind::Installed => {
-                let path = named(&files(&self.path)?, "FA.EXE")
-                    .cloned()
-                    .ok_or_else(|| {
-                        format!(
-                            "{}: missing FA.EXE, which the importer reads for inert tables",
-                            self.path.display()
-                        )
-                    })?;
+                let path = named(&files(&self.path)?, name).cloned().ok_or_else(|| {
+                    format!(
+                        "{}: missing {name}, which the importer reads for inert tables",
+                        self.path.display()
+                    )
+                })?;
                 if fs::metadata(&path)?.len() > EXECUTABLE_LIMIT as u64 {
-                    return Err("FA.EXE exceeds input bound".into());
+                    return Err(format!("{name} exceeds input bound").into());
                 }
                 let mut bytes = Vec::new();
                 fs::File::open(path)?
@@ -352,7 +403,7 @@ impl MediaSource {
                     .read_to_end(&mut bytes)?;
                 Ok(bytes)
             }
-            Kind::Disc => Ok(self.container()?.read("FA.EXE", EXECUTABLE_LIMIT)?),
+            Kind::Disc => Ok(self.container()?.read(name, EXECUTABLE_LIMIT)?),
         }
     }
 }
@@ -896,6 +947,7 @@ mod tests {
         let source = MediaSource {
             path: disc.clone(),
             kind: Kind::Disc,
+            game: Game::FightersAnthology,
             container: Some(disc.join("SETUP.ESA")),
         };
         remember(&data.0, &source).unwrap();
@@ -904,6 +956,7 @@ mod tests {
         let installed = MediaSource {
             path: folder.clone(),
             kind: Kind::Installed,
+            game: Game::FightersAnthology,
             container: None,
         };
         remember(&data.0, &installed).unwrap();
@@ -920,6 +973,7 @@ mod tests {
         let relative = MediaSource {
             path: PathBuf::from("gameassets/fighters-anthology"),
             kind: Kind::Installed,
+            game: Game::FightersAnthology,
             container: None,
         };
         remember(&data.0, &relative).unwrap();
@@ -927,6 +981,84 @@ mod tests {
         assert!(path.is_absolute(), "{}", path.display());
         assert!(path.ends_with("gameassets/fighters-anthology"));
         assert_eq!(kind, Kind::Installed);
+    }
+
+    #[test]
+    fn an_installed_atf_gold_folder_is_recognised_by_its_three_files() {
+        let directory = TempDir::new();
+        directory.file("atf_1.lib", &ealib("ONE.PIC", b"one"));
+        directory.file("ATF_2.LIB", &ealib("TWO.DLG", b"two"));
+        directory.file("atf.exe", b"synthetic atf executable");
+        let source = MediaSource::detect(&directory.0).unwrap();
+        assert_eq!(source.kind, Kind::Installed);
+        assert_eq!(source.game, Game::AtfGold);
+        assert_eq!(source.archive("ATF_1.LIB").unwrap().entries.len(), 1);
+        assert_eq!(source.executable().unwrap(), b"synthetic atf executable");
+    }
+
+    #[test]
+    fn a_fighters_anthology_folder_keeps_its_game() {
+        let directory = TempDir::new();
+        installed(&directory);
+        assert_eq!(
+            MediaSource::detect(&directory.0).unwrap().game,
+            Game::FightersAnthology
+        );
+    }
+
+    #[test]
+    fn an_incomplete_atf_gold_folder_is_not_a_source() {
+        let directory = TempDir::new();
+        directory.file("ATF_1.LIB", &ealib("ONE.PIC", b"one"));
+        directory.file("ATF.EXE", b"synthetic atf executable");
+        assert!(matches!(
+            MediaSource::detect(&directory.0).unwrap_err(),
+            DetectError::NotASource(_)
+        ));
+    }
+
+    #[test]
+    fn an_atf_gold_disc_is_recognised_by_the_executable_in_its_container() {
+        let directory = TempDir::new();
+        let path = directory.file(
+            "SETUP.ESA",
+            &container(&[
+                ("ATF.EXE", b"synthetic atf executable"),
+                ("ATF_1.LIB", &ealib("ONE.PIC", b"one")),
+            ]),
+        );
+        let source = MediaSource::detect(&directory.0).unwrap();
+        assert_eq!(source.kind, Kind::Disc);
+        assert_eq!(source.game, Game::AtfGold);
+        assert_eq!(source.executable().unwrap(), b"synthetic atf executable");
+        assert_eq!(
+            source
+                .archive("ATF_1.LIB")
+                .unwrap()
+                .read("ONE.PIC")
+                .unwrap(),
+            b"one"
+        );
+        // Choosing the container file itself gives the same game.
+        assert_eq!(MediaSource::detect(&path).unwrap().game, Game::AtfGold);
+    }
+
+    #[test]
+    fn a_fighters_anthology_disc_keeps_its_game() {
+        let directory = TempDir::new();
+        directory.file("SETUP.ESA", &container(&[("FA.EXE", b"exe")]));
+        assert_eq!(
+            MediaSource::detect(&directory.0).unwrap().game,
+            Game::FightersAnthology
+        );
+    }
+
+    #[test]
+    fn games_carry_a_plain_label_and_executable() {
+        assert_eq!(Game::FightersAnthology.label(), "Fighters Anthology");
+        assert_eq!(Game::AtfGold.label(), "ATF Gold");
+        assert_eq!(Game::FightersAnthology.executable(), "FA.EXE");
+        assert_eq!(Game::AtfGold.executable(), "ATF.EXE");
     }
 
     #[test]
