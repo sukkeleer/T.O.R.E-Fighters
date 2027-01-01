@@ -127,10 +127,17 @@ pub fn import_with_progress<T>(
         tore_formats::aircraft::AircraftId::imported(expected),
         true,
     )?;
+    // Only the theaters this game carries in full: ATF Gold's leftover
+    // Kurile, Ukraine and Vietnam layouts have no grid or textures.
+    let theaters = tore_formats::theater::game_theaters(expected);
     let scene_layouts: Vec<String> = aircraft_libs
         .iter()
         .flat_map(|archive| archive.entries.keys())
-        .filter(|name| name.ends_with(".MM") && tore_formats::theater::base_theater(name).is_some())
+        .filter(|name| {
+            name.ends_with(".MM")
+                && tore_formats::theater::base_theater(name)
+                    .is_some_and(|code| theaters.contains(&code))
+        })
         .cloned()
         .collect();
     resources.insert("TORE_TERRAIN_V2".into(), vec![2]);
@@ -204,7 +211,9 @@ pub fn import_with_progress<T>(
                     || tore_formats::music::resource(n)
                     || tore_formats::radio::resource(n)
                     || tore_formats::ejection::RESOURCES.contains(&n.as_str())
-                    || tore_formats::theater::theater_resource(n, "ALL")
+                    || theaters
+                        .iter()
+                        .any(|code| tore_formats::theater::theater_resource(n, code))
             })
             .cloned()
             .collect();

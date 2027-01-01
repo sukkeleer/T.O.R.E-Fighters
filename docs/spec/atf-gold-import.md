@@ -265,9 +265,20 @@ Radio phrases stay unavailable (table not researched, optional).
 
 What this means for the port, in order:
 
-1. Theaters per game: T.O.R.E's theater list and the scene layouts it
-   takes become per game (ATF Gold: `BAL`, `EGY`, `FRA`, `VLA`), and the
-   pack check's fixed Ukraine and Vietnam names follow the game.
+1. (Done for the import.) Theaters per game: T.O.R.E's theater list and
+   the scene layouts it takes become per game (ATF Gold: `BAL`, `EGY`,
+   `FRA`, `VLA`), and the pack check's fixed Ukraine and Vietnam names
+   follow the game. As coded: `theater::game_theaters(game)`; the importer
+   takes scene layouts and theater resources only for those codes, so the
+   leftover `KURILE.MM`, `UKR.MM` and `VIET.MM` are skipped. With the
+   combat check bypassed locally for one run, the disc import then passes
+   scenery and ground targets and stops at the pack check (combat
+   resources first); the pack check is item 4.
+   Found on that run: from the disc, `ATF_4B.LIB` is a compressed entry of
+   `SETUP.ESA`, which the container reader cannot serve in place, so the
+   in-flight music is unavailable from the disc (optional; an installed
+   folder has it loose). Fighters Anthology's music archives are stored
+   entries.
 2. Explosion table: find ATF Gold's explosion table in `atf.exe`, as the
    flare table was found, or keep FA's with the three sounds absent.
 3. Ground-target templates: find ATF Gold's template table in `atf.exe`

@@ -252,6 +252,23 @@ pub const THEATERS: &[(&str, &[&str])] = &[
     ("WTA", &["WTA"]),
 ];
 
+/// The base theaters a game carries in full (`<code>.MM` with its `.T2` and
+/// textures). Fighters Anthology has every code of [`THEATERS`]; ATF Gold has
+/// four (spec-derived, docs/spec/atf-gold-import.md, Remaining import gaps).
+/// ATF Gold's archives also hold `KURILE.MM`, `UKR.MM` and `VIET.MM` without
+/// their grids or textures: leftovers that no import takes.
+pub fn game_theaters(game: crate::executable::Game) -> &'static [&'static str] {
+    const FIGHTERS_ANTHOLOGY: [&str; 16] = [
+        "APA", "BAL", "CUB", "EGY", "FRA", "GRE", "IRA", "KURILE", "LFA", "NSK", "PGU", "SPA",
+        "TVIET", "UKR", "VLA", "WTA",
+    ];
+    const ATF_GOLD: [&str; 4] = ["BAL", "EGY", "FRA", "VLA"];
+    match game {
+        crate::executable::Game::FightersAnthology => &FIGHTERS_ANTHOLOGY,
+        crate::executable::Game::AtfGold => &ATF_GOLD,
+    }
+}
+
 /// Reviewed retail layout names. The original resource identity is retained;
 /// this identifies the shared base grid, never an object-overlay operation.
 pub fn base_theater(resource: &str) -> Option<&'static str> {
@@ -431,6 +448,18 @@ pub fn layer_palette(data: &[u8], keyframe: usize) -> Result<[[u8; 3]; 256]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn each_game_lists_the_theaters_it_carries_in_full() {
+        use crate::executable::Game;
+        let fa = game_theaters(Game::FightersAnthology);
+        assert_eq!(fa.len(), THEATERS.len());
+        assert!(fa.iter().zip(THEATERS).all(|(a, (b, _))| a == b));
+        assert_eq!(game_theaters(Game::AtfGold), ["BAL", "EGY", "FRA", "VLA"]);
+        // ATF Gold's leftover layouts are still recognised, but not its theaters.
+        assert_eq!(base_theater("KURILE.MM"), Some("KURILE"));
+        assert!(!game_theaters(Game::AtfGold).contains(&"KURILE"));
+    }
+
     #[test]
     fn named_tiles_keep_names_borders_and_last_source_placement() {
         let e = Environment::parse(b"textFormat\nmap kurile.T2\ntmap 0 4 2 3\ntmap_named k000004 0 4\ntmap_named k004004 -4 4\n").unwrap();
