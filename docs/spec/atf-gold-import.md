@@ -239,6 +239,44 @@ D. **Record differences (research).** Compare the same-named ATF and FA
    records field by field wherever T.O.R.E has a reviewed correction or
    station change, so those tunings are kept only where they still fit.
 
+## Remaining import gaps (survey)
+
+Research run of 2027-01-01 against the mounted ATF Gold disc, after the
+per-game aircraft list. A temporary local patch (never committed) turned
+every first-missing-name stop after the aircraft step into a report line,
+ran the real import once, and checked the final pack check's lists by name.
+Presence only: files that are present but fail to parse would show up
+later. Everything not listed here was found.
+
+| Step | Missing in ATF Gold | Why |
+| --- | --- | --- |
+| Shared combat resources (`COMBAT_RESOURCES`, also the pack check) | `&AIREXP3.11K`, `&AIREXP4.11K`, `&AIREXP5.11K` | From FA's explosion table (`0x4f46c8`); ATF Gold has only `&AIREXP1` and `2` |
+| Theaters (pack check `THEATERS`) | `APA`, `CUB`, `GRE`, `IRA`, `LFA`, `NSK`, `PGU`, `SPA`, `TVIET`, `WTA` | ATF Gold has four full theaters: `BAL`, `EGY`, `FRA`, `VLA` (`.MM` and `.T2`) |
+| Theater scenery (`scene_dependencies`) | 236 textures for `KURILE.MM`, 28 for `UKR.MM` | ATF Gold carries `KURILE.MM`, `UKR.MM` and `VIET.MM` without their `.T2` or textures; the importer takes every recognised base layout |
+| Pack check fixed names | `UKR.T2`, `TVI0.PIC` | The pack check assumes FA's Ukraine and Vietnam |
+| Ground-target templates (`surface_set`, soft) | 76 templates from T.O.R.E's copy of FA's template table (`~QAP*`, `~QC*`, ..., `~QWT*`), plus 58 unit and object records named by FA's Vietnam templates (`~QVAAA.M` and others) | ATF Gold has its own 36 Quick Mission templates for its four theaters: `~QB*` (Baltic), `~QE*` (Egypt), `~QF*` (France), `~QV*` (Vladivostok), so T.O.R.E's FA `~QV` names collide in prefix only |
+| Menu art, debrief, multiplayer, ejection | The seven FA-only files of the archive map | As above |
+| Aircraft in the pack check | Every name of the 17 identities left out | The pack check walks `ALL` |
+
+Found in full: the ordnance sounds, the music scores and their tracks, the
+other 66 combat resources, every file of the 53 ATF Gold identities, and
+no station-seed or BRF-string dependency of their records is missing.
+Radio phrases stay unavailable (table not researched, optional).
+
+What this means for the port, in order:
+
+1. Theaters per game: T.O.R.E's theater list and the scene layouts it
+   takes become per game (ATF Gold: `BAL`, `EGY`, `FRA`, `VLA`), and the
+   pack check's fixed Ukraine and Vietnam names follow the game.
+2. Explosion table: find ATF Gold's explosion table in `atf.exe`, as the
+   flare table was found, or keep FA's with the three sounds absent.
+3. Ground-target templates: find ATF Gold's template table in `atf.exe`
+   (research, like the creator lists).
+4. Pack check per game: read the game from the pack's source entry and
+   check that game's lists (aircraft, theaters, the seven FA-only files).
+5. After these, parse checks on present files, then a first load in the
+   game.
+
 ## What the import needs
 
 1. Two ATF build identities with the addresses above, kept apart from the
