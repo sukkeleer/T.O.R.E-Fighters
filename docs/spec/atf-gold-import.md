@@ -148,6 +148,83 @@ files are used (three aircraft-choice screen variants, two debrief screens,
 one multiplayer dialog, one ejection sequence), and whether ATF Gold shows
 something else there.
 
+## Aircraft list
+
+Research of 2027-01-01, from `tore-formats/src/aircraft.rs` and the ATF
+Gold archives (`ATF_1`, `ATF_2`, Patch 2 install and disc give the same
+directories).
+
+### How T.O.R.E uses it
+
+- `AircraftId` is a compiled enum of reviewed identities. `ALL` (70) is
+  what the importer resolves; `SELECTABLE` (72) adds two runtime variants
+  (`Faxx` on the `F22N` record, `TornadoClean` on the Tornado's).
+- Each identity carries hand-reviewed names: its `.PT` record, `.HUD`,
+  model stem (`<stem>.SH`), cockpit picture, instrument panel
+  (`~<cockpit>_P.PIC`) and, for most, a `.PTS`. `dependency_report` stops
+  at the first of these that the archives lack ("aircraft import missing
+  A4E.PT").
+- Around 80 files across the simulation, AI, session and app use the enum
+  for per-aircraft behaviour: extra stations, bay rules, flight-model
+  corrections, guns, radar, probe groups, helicopter and powered-lift
+  flags, cockpit sheets.
+- Record corrections (`aircraft_corrections.rs`) apply only while every
+  replaced value still holds the retail number, so a different ATF record
+  is read as it is. Station changes (`aircraft_stations.rs`) are "guarded
+  additions" by row index; whether each guard holds for the ATF records is
+  not yet checked.
+- The Quick Mission creator offers only identities whose record was
+  imported and parses as that identity, so a pack without some aircraft
+  already shows a shorter list there. Other readers of `ALL` (AI wings,
+  missions, replays, the network wire) have not been checked for absent
+  aircraft.
+
+### What ATF Gold carries
+
+53 of the 70 identities find every reviewed file in ATF Gold. 17 do not:
+
+| Missing in ATF Gold | Identities |
+| --- | --- |
+| The record and model | `A4E`, `F22N` (so also `Faxx`), `V22`, `AH64`, `CH47`, `MIG17F`, `F4B`, `F4J`, `B747`, `A310`, `M25`, `A7V` |
+| Only the reviewed HUD | `MIG21` (`MIG21.HUD`), `F4E` and `F4G` (`F4.HUD`), `F104` and `A10` (`F104_C.HUD`) |
+
+For the five HUD-only cases the ATF record names a HUD that is present:
+`MIG21.PT` names `SU33.HUD`, `F4E.PT` and `A10.PT` name `F14CC.HUD`,
+`F104.PT` names `F14.HUD`. The ATF records therefore differ from Fighters
+Anthology's at least there; how far they differ elsewhere is not measured.
+
+ATF Gold has 105 `.PT` records; 47 are on no T.O.R.E list. With a cockpit
+panel in the archives, so likely flyable by the player: `ASTOVL` (with
+`ASTOVLE`, `ASTOVLF`, `ASTOVLV` skins, panel `~AST_P`), `E2000` (`~EF2_P`),
+`F29` (`~F29_P`), `SEAHAR` (`~SEA_P`), `~MOTH` and `~QUE` (`~~MOTH_P`,
+`~~QUE_P`). The rest are AI or scenery aircraft: `A6`, `EA6`, `AN74`,
+`AURORA`, `BLIMP`, `C17`, `C5`, `E8`, `IL96`, `KC135`, `SH60`, `CMCHE`,
+`GAZ`/`GAZE`/`GAZV`, `KA50`, `TIGRE`, `SFR`/`SFRV`, `FSX`, `J7E`, `MIG27`,
+`MIG29M`, `MR3`/`MR3E`, `Q5`, `SPE`, `SU24`, `SU33`, `SU37` and the drones
+`DRNA1`, `DRNA2`, `DRND1`, `DRND2`, `DRNR1`, `DRNR2`, `DRNR2E`, `DRNR3`.
+(`ASTOVL.PT` and `F29.PT` name `AST.SH` and `F29.SH`; each record names
+its own model and HUD, as the FA ones do.)
+
+### Plan
+
+A. **Per-game list (implementation, small).** `ALL` becomes a list per
+   game. For ATF Gold: the 53 identities above, plus the five HUD-only
+   cases with a per-game HUD name taken from the ATF record (spec-derived),
+   58 in all. The importer passes the source's list. Check that every
+   reader of `ALL` copes with absent aircraft, as the Quick Mission
+   creator does. Expected result: the import gets past aircraft and
+   reaches theaters and ground targets.
+B. **ATF-only player aircraft (implementation, per aircraft).** Each needs a
+   new identity with the reviewed names above, a label, probe group and
+   flags, and a flight check, the same work T.O.R.E's bomber and variant
+   batches did. Start with the ATF Gold headline aircraft (`ASTOVL` and its
+   skins, `E2000`, `F29`, `SEAHAR`); `~MOTH` and `~QUE` last.
+C. **ATF-only AI aircraft (later).** Transports, helicopters, drones and
+   the remaining jets, needed where ATF missions place them.
+D. **Record differences (research).** Compare the same-named ATF and FA
+   records field by field wherever T.O.R.E has a reviewed correction or
+   station change, so those tunings are kept only where they still fit.
+
 ## What the import needs
 
 1. Two ATF build identities with the addresses above, kept apart from the
@@ -163,9 +240,7 @@ something else there.
    beside its container.
 4. A fallback where the seven absent files are used, or leaving those
    screens out for ATF Gold.
-5. An aircraft list per game. The importer resolves a fixed list of 70
-   Fighters Anthology aircraft and stops at the first absent one. ATF Gold
-   carries 105 `.PT` files; 58 of the 70 are among them. Absent: `A310`,
-   `A4E`, `A7V`, `AH64`, `B747`, `CH47`, `F22N`, `F4B`, `F4J`, `M25`,
-   `MIG17F`, `V22`. ATF-only aircraft (for example `B2`, `F16C`, `ASTOVL`,
-   the drones) are not on the list at all.
+5. An aircraft list per game (see Aircraft list, Plan A to D). 58 of the
+   70 Fighters Anthology identities can be imported from ATF Gold, five of
+   them with the HUD the ATF record names; 47 ATF-only records have no
+   identity yet.
