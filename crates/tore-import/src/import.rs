@@ -124,7 +124,7 @@ pub fn import_with_progress<T>(
     ];
     let aircraft_names = tore_formats::aircraft::dependencies(
         &aircraft_libs.iter().collect::<Vec<_>>(),
-        &tore_formats::aircraft::AircraftId::ALL,
+        tore_formats::aircraft::AircraftId::imported(expected),
         true,
     )?;
     let scene_layouts: Vec<String> = aircraft_libs

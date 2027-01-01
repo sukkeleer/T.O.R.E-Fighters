@@ -207,13 +207,27 @@ its own model and HUD, as the FA ones do.)
 
 ### Plan
 
-A. **Per-game list (implementation, small).** `ALL` becomes a list per
+A. **(Done, 53 aircraft.) Per-game list (implementation, small).** `ALL` becomes a list per
    game. For ATF Gold: the 53 identities above, plus the five HUD-only
    cases with a per-game HUD name taken from the ATF record (spec-derived),
    58 in all. The importer passes the source's list. Check that every
    reader of `ALL` copes with absent aircraft, as the Quick Mission
    creator does. Expected result: the import gets past aircraft and
    reaches theaters and ground targets.
+   As coded: `AircraftId::ATF_GOLD` holds the 53 identities with every
+   reviewed file, and `AircraftId::imported(game)` gives the importer its
+   list. The five HUD-only cases are left out, because the runtime reads
+   `AircraftId::hud()` by the reviewed name (`tore-app` `aircraft.rs`,
+   `assets.rs`, `weather.rs`); they need a HUD name per game there first.
+   Loading an ATF pack is a further step: the pack check in `tore-app`
+   `assets.rs` requires every identity of `ALL`, every theater and the
+   seven files ATF Gold lacks.
+   With the list in place the disc import passes the aircraft and stops at
+   the shared combat resources: "FA combat profile missing &AIREXP3.11K".
+   ATF Gold has `&AIREXP1` and `&AIREXP2` but not `&AIREXP3`, `4` or `5`;
+   the other 66 of the 69 `COMBAT_RESOURCES` are present. The sounds come
+   from FA's explosion table (`0x4f46c8`, `tore-sim` `combat/blast.rs`);
+   ATF Gold's own table is not yet found.
 B. **ATF-only player aircraft (implementation, per aircraft).** Each needs a
    new identity with the reviewed names above, a label, probe group and
    flags, and a flight check, the same work T.O.R.E's bomber and variant

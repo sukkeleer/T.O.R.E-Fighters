@@ -614,6 +614,75 @@ impl AircraftId {
         Self::Su27v,
         Self::Mig29v,
     ];
+    /// The identities an ATF Gold import resolves (spec-derived,
+    /// docs/spec/atf-gold-import.md, Aircraft list): [`Self::ALL`] in its
+    /// order, less the twelve whose record ATF Gold lacks (A-4E, F-22N, V-22,
+    /// AH-64, CH-47, MiG-17F, F-4B, F-4J, 747, A310, MiG-25, A-7A) and the
+    /// five whose reviewed HUD it lacks (MiG-21, F-4E, F-4G, F-104, A-10):
+    /// their ATF records name another HUD, and the runtime still reads the
+    /// reviewed name, so they wait for a HUD name per game.
+    pub const ATF_GOLD: [Self; 53] = [
+        Self::F18,
+        Self::Rafale,
+        Self::F14,
+        Self::X31,
+        Self::Mig29,
+        Self::Su27,
+        Self::Su25,
+        Self::Mig23,
+        Self::Su35,
+        Self::F22,
+        Self::C130,
+        Self::Ac130,
+        Self::E3,
+        Self::Il76,
+        Self::E2,
+        Self::Av8,
+        Self::Yak141,
+        Self::Mi24,
+        Self::A7,
+        Self::F15,
+        Self::F16C,
+        Self::F16A,
+        Self::Mig31,
+        Self::M2000,
+        Self::F15E,
+        Self::Gripen,
+        Self::F5E,
+        Self::Tornado,
+        Self::Mf1,
+        Self::B52,
+        Self::B2,
+        Self::F117,
+        Self::B1b,
+        Self::Tu160,
+        Self::F111,
+        Self::Tu26,
+        Self::Tu95,
+        Self::Su34,
+        Self::F15j,
+        Self::F18c,
+        Self::F16e,
+        Self::F16f,
+        Self::F31e,
+        Self::F31f,
+        Self::F31v,
+        Self::F5ee,
+        Self::F5ev,
+        Self::M2000e,
+        Self::RafaleE,
+        Self::RafaleF,
+        Self::Su35b,
+        Self::Su27v,
+        Self::Mig29v,
+    ];
+    /// The identities an import of `game` resolves.
+    pub fn imported(game: crate::executable::Game) -> &'static [Self] {
+        match game {
+            crate::executable::Game::FightersAnthology => &Self::ALL,
+            crate::executable::Game::AtfGold => &Self::ATF_GOLD,
+        }
+    }
     pub fn parse(name: &str) -> Result<Self> {
         match name.to_ascii_lowercase().as_str() {
             "f18" | "f18.pt" => Ok(Self::F18),
@@ -2630,6 +2699,34 @@ mod profile_tests {
         // F31E.PT is the X-31 desert skin since VAR-1 (its own key); F14B is no record.
         assert_eq!(AircraftId::parse("F31E.PT").unwrap(), AircraftId::F31e);
         assert!(AircraftId::parse("F14B.PT").is_err());
+    }
+    #[test]
+    fn each_game_imports_its_own_aircraft_list() {
+        use crate::executable::Game;
+        assert_eq!(
+            AircraftId::imported(Game::FightersAnthology),
+            &AircraftId::ALL
+        );
+        let atf = AircraftId::imported(Game::AtfGold);
+        assert_eq!(atf.len(), 53);
+        // A subset of ALL, in ALL's order, with no runtime variant.
+        let positions: Vec<_> = atf
+            .iter()
+            .map(|id| AircraftId::ALL.iter().position(|a| a == id).unwrap())
+            .collect();
+        assert!(positions.windows(2).all(|w| w[0] < w[1]));
+        for absent in [
+            AircraftId::A4E,
+            AircraftId::F22n,
+            AircraftId::Mig21,
+            AircraftId::A10,
+            AircraftId::A7v,
+        ] {
+            assert!(!atf.contains(&absent), "{absent:?}");
+        }
+        for present in [AircraftId::F22, AircraftId::B2, AircraftId::Su35b] {
+            assert!(atf.contains(&present), "{present:?}");
+        }
     }
     #[test]
     fn the_batch_five_aircraft_parse_by_key_and_keep_their_neighbours_apart() {
