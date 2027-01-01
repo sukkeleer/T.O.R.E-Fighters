@@ -335,6 +335,9 @@ pub fn phrases_with(
     build: &crate::executable::Layout,
     data: &[u8],
 ) -> Result<BTreeMap<String, Vec<u8>>> {
+    let shift = build
+        .radio_shift
+        .ok_or_else(|| invalid("radio table not reviewed for this build"))?;
     if data.len() > 16 * 1024 * 1024 || slice(data, 0, 2)? != b"MZ" {
         return Err(invalid("invalid radio image"));
     }
@@ -384,7 +387,7 @@ pub fn phrases_with(
     let mut result = BTreeMap::new();
     for (stem, va) in STEMS {
         let at = offset(
-            va.checked_sub(build.radio_shift)
+            va.checked_sub(shift)
                 .ok_or_else(|| invalid("radio pointer outside section"))?,
         )?;
         let text = string(u32_at(bytes, at)?)?;
@@ -401,7 +404,7 @@ mod tests {
     use super::*;
     /// The same synthetic pointer pairs at each reviewed build's addresses.
     fn fixture(build: &crate::executable::Layout) -> Vec<u8> {
-        let base = 0x4fe000 - build.radio_shift;
+        let base = 0x4fe000 - build.radio_shift.unwrap();
         let mut data = vec![0u8; 0x4000];
         let mut pos = 0x2000;
         for (stem, va) in STEMS {
@@ -424,6 +427,10 @@ mod tests {
         assert!(a.contains_key("TORE_RADIO_^ENGAGE"));
         // Unknown builds are refused rather than read at guessed addresses.
         assert!(phrases(&fixture(&patch)).is_err());
+        // A build without a reviewed radio table is refused too.
+        for atf in crate::executable::ATF_LAYOUTS {
+            assert!(phrases_with(&atf, &fixture(&patch)).is_err());
+        }
     }
     #[test]
     fn bounded_metadata_and_layout_guards() {

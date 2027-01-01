@@ -76,6 +76,23 @@ pub fn import_with_progress<T>(
     progress(Progress::Preparing("Identifying the game build"));
     let executable = source.executable()?;
     let layout = tore_formats::executable::identify(&executable)?;
+    // The build must belong to the game the folder was detected as, so a
+    // renamed executable never mixes one game's tables with the other's data.
+    let expected = match source.game {
+        crate::media_source::Game::FightersAnthology => {
+            tore_formats::executable::Game::FightersAnthology
+        }
+        crate::media_source::Game::AtfGold => tore_formats::executable::Game::AtfGold,
+    };
+    if layout.game != expected {
+        return Err(format!(
+            "{} is {}, but the folder holds {} files",
+            source.game.executable(),
+            layout.name,
+            source.game.label()
+        )
+        .into());
+    }
     let tables = tore_formats::ui::creator::Options::parse(&executable)?;
     let clouds = tore_formats::weather::clouds::Layout::parse(&executable)?;
     resources.insert("TORE_CLOUDS_V1".into(), clouds.encode());
@@ -84,16 +101,21 @@ pub fn import_with_progress<T>(
         tore_formats::weather::flare::Layout::parse(&executable)?.encode(),
     );
     resources.insert("TORE_CREATOR_V1".into(), tables.encode());
+    let executable_name = source.game.executable();
     report.push_str(&format!(
-        "FA.EXE: {} SHA-256 {}; inert creator lists and cloud layout\n",
+        "{executable_name}: {} SHA-256 {}; inert creator lists and cloud layout\n",
         layout.name,
         tore_formats::executable::sha256(&executable)
     ));
-    summary.push(format!("Build read: FA.EXE {}", layout.name));
+    summary.push(format!("Build read: {executable_name} {}", layout.name));
     // Where this import came from, for the multiplayer lobby. The reviewed
     // builds are the two `Build` names; `identify` refuses any other.
-    let build = Build::from_name(layout.name)
-        .ok_or_else(|| format!("FA.EXE build {} has no source entry", layout.name))?;
+    let build = Build::from_name(layout.name).ok_or_else(|| {
+        format!(
+            "{executable_name} build {} has no source entry",
+            layout.name
+        )
+    })?;
     resources.insert(SOURCE_RESOURCE.into(), Source::of_import(build).encode());
     progress(Progress::Preparing("Finding aircraft and theaters"));
     let aircraft_libs = [source.archive("FA_1.LIB")?, source.archive("FA_2.LIB")?];

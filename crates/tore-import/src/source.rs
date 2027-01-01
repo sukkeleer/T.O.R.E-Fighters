@@ -40,6 +40,10 @@ pub enum Build {
     Disc10,
     /// Patch 1.02F.
     V102F,
+    /// ATF Gold 1.00, from its retail disc (fork-only, docs/spec/atf-gold-import.md).
+    AtfDisc100,
+    /// ATF Gold 1.00F Patch 2.
+    AtfPatch2,
 }
 
 impl Build {
@@ -49,6 +53,8 @@ impl Build {
         match self {
             Self::Disc10 => "1.0 (disc)",
             Self::V102F => "1.02F",
+            Self::AtfDisc100 => "ATF Gold 1.00 (disc)",
+            Self::AtfPatch2 => "ATF Gold 1.00F Patch 2",
         }
     }
 
@@ -57,12 +63,14 @@ impl Build {
         match self {
             Self::Disc10 => "1.0",
             Self::V102F => "1.02F",
+            Self::AtfDisc100 => "ATF Gold 1.00",
+            Self::AtfPatch2 => "ATF Gold 1.00F",
         }
     }
 
     /// The build named by `name` (as in [`Build::name`]).
     pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Disc10, Self::V102F]
+        [Self::Disc10, Self::V102F, Self::AtfDisc100, Self::AtfPatch2]
             .into_iter()
             .find(|build| build.name() == name)
     }

@@ -224,6 +224,8 @@ pub fn wire_build(build: Option<source::Build>) -> WireBuild {
         None => WireBuild::Unknown,
         Some(source::Build::Disc10) => WireBuild::V10,
         Some(source::Build::V102F) => WireBuild::V102F,
+        // ATF Gold has no wire build yet; multiplayer is not ported (fitted).
+        Some(source::Build::AtfDisc100 | source::Build::AtfPatch2) => WireBuild::Unknown,
     }
 }
 

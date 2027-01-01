@@ -1,11 +1,20 @@
 //! Inert active FA selector tables, with a reviewed executable fingerprint.
 use crate::{Result, invalid, slice, u16_at, u32_at};
 
-// Exact list cardinalities for the fingerprinted active selector contract.
+// Exact list cardinalities for the fingerprinted active selector contract:
+// 33 creator fields, then one target list per theater.
 const COUNTS: [usize; 49] = [
     0, 0, 0, 60, 6, 4, 0, 6, 4, 0, 6, 4, 0, 16, 4, 7, 3, 6, 2, 2, 60, 6, 4, 0, 6, 4, 0, 6, 4, 0, 0,
     4, 4, 9, 7, 8, 7, 8, 6, 9, 8, 10, 7, 7, 7, 7, 7, 9, 8,
 ];
+// The ATF Gold contract (docs/spec/atf-gold-import.md): the same 33 fields
+// with 20 nationalities (ids 3, 20) and 4 theaters (id 13), then 4 target lists.
+const ATF_COUNTS: [usize; 37] = [
+    0, 0, 0, 20, 6, 4, 0, 6, 4, 0, 6, 4, 0, 4, 4, 7, 3, 6, 2, 2, 20, 6, 4, 0, 6, 4, 0, 6, 4, 0, 0,
+    4, 4, 8, 8, 8, 9,
+];
+/// Creator fields before the target lists, in both contracts.
+const FIELDS: usize = 33;
 
 #[derive(Clone, Debug)]
 pub struct Options {
@@ -31,7 +40,7 @@ impl Options {
         }
         let mut at = 8;
         let mut lists = Vec::new();
-        for _ in 0..49 {
+        while at < bytes.len() && lists.len() < COUNTS.len() {
             let count = u16_at(bytes, at)?;
             at += 2;
             if count > 256 {
@@ -56,12 +65,11 @@ impl Options {
         if at != bytes.len() {
             return Err(invalid("trailing creator data"));
         }
-        for (id, list) in lists.iter().enumerate() {
-            if list.len() != COUNTS[id] {
-                return Err(invalid("creator field contract"));
-            }
+        let counts: Vec<usize> = lists.iter().map(Vec::len).collect();
+        if counts != COUNTS && counts != ATF_COUNTS {
+            return Err(invalid("creator field contract"));
         }
-        let targets = lists.split_off(33);
+        let targets = lists.split_off(FIELDS);
         Ok(Self {
             fields: lists,
             targets,
@@ -85,8 +93,9 @@ impl Options {
             }
             *field = image.list(branch)?;
         }
-        let dispatch = image.read(build.creator_targets, 64, true)?;
-        let targets = (0..16)
+        let lists = build.creator_target_lists;
+        let dispatch = image.read(build.creator_targets, lists * 4, true)?;
+        let targets = (0..lists)
             .map(|i| image.list(u32_at(dispatch, i * 4)?))
             .collect::<Result<_>>()?;
         Ok(Self { fields, targets })
@@ -240,6 +249,7 @@ mod tests {
         let data_va = match build.build {
             crate::executable::Build::Patch102F => 0x500000,
             crate::executable::Build::Disc10 => 0x500000 - 0x4710,
+            crate::executable::Build::AtfDisc100 | crate::executable::Build::AtfPatch2 => 0x500000,
         };
         let mut code = vec![0u8; build.creator_targets + 64 - code_va];
         let mut data = vec![0u8; thunks * 16];
@@ -253,7 +263,7 @@ mod tests {
             next += 1;
             (code_va + at) as u32
         };
-        for slot in 0..46 {
+        for slot in 0..30 + build.creator_target_lists {
             let branch = match slot {
                 3 => build.creator_sentinels[0] as u32,
                 10 => build.creator_sentinels[1] as u32,
@@ -288,6 +298,46 @@ mod tests {
         assert_eq!(a.fields[4], vec!["L011", "L012"]);
         // The gated entry point still refuses a build it has not reviewed.
         assert!(Options::parse(&image(&patch)).is_err());
+    }
+
+    #[test]
+    fn atf_gold_builds_read_four_target_lists() {
+        let [disc, patch] = crate::executable::ATF_LAYOUTS;
+        let (a, b) = (
+            Options::parse_with(&disc, &image(&disc)).unwrap(),
+            Options::parse_with(&patch, &image(&patch)).unwrap(),
+        );
+        assert_eq!(a.fields, b.fields);
+        assert_eq!(a.targets, b.targets);
+        assert_eq!(a.targets.len(), 4);
+        assert_eq!(a.fields[6], Vec::<String>::new());
+        assert_eq!(a.fields[3], vec!["L001", "L002"]);
+    }
+
+    #[test]
+    fn the_cache_accepts_each_game_contract_and_nothing_between() {
+        let options = |counts: &[usize]| Options {
+            fields: counts[..FIELDS]
+                .iter()
+                .map(|n| vec!["synthetic".into(); *n])
+                .collect(),
+            targets: counts[FIELDS..]
+                .iter()
+                .map(|n| vec!["synthetic".into(); *n])
+                .collect(),
+        };
+        let atf = options(&ATF_COUNTS);
+        let decoded = Options::decode(&atf.encode()).unwrap();
+        assert_eq!(decoded.targets.len(), 4);
+        assert_eq!(decoded.fields[13].len(), 4);
+        assert!(Options::decode(&options(&COUNTS).encode()).is_ok());
+        // ATF field counts with the FA target lists, or the reverse, fit neither.
+        let mut mixed = ATF_COUNTS[..FIELDS].to_vec();
+        mixed.extend_from_slice(&COUNTS[FIELDS..]);
+        assert!(Options::decode(&options(&mixed).encode()).is_err());
+        let mut mixed = COUNTS[..FIELDS].to_vec();
+        mixed.extend_from_slice(&ATF_COUNTS[FIELDS..]);
+        assert!(Options::decode(&options(&mixed).encode()).is_err());
     }
 
     #[test]
