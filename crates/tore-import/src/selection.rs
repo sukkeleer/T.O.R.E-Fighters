@@ -233,10 +233,52 @@ pub const CHAT_RESOURCE: &str = "TORE_CHAT_V1";
 /// The loose file's name on the media.
 pub const CHAT_FILE: &str = "CHAT.TXT";
 
+/// The names of the lists above that only Fighters Anthology carries: three
+/// main-menu and two debrief backgrounds, a multiplayer dialog and an
+/// ejection sequence. ATF Gold's archives hold none of them, and its
+/// executable names only `CHOOSEAC` and `CHOOSE3` as menu backgrounds and
+/// `DEBSCR` and `DEBSC3` as debrief backgrounds (spec-derived,
+/// docs/spec/atf-gold-import.md, Archive map and Pack check).
+pub const FIGHTERS_ANTHOLOGY_ONLY: [&str; 7] = [
+    "CHOOSEV.PIC",
+    "CHOOSEU.PIC",
+    "CHOOSEM.PIC",
+    "DEBSCU.PIC",
+    "DEBSCV.PIC",
+    "MC_NATF.DLG",
+    "KBAIL.SEQ",
+];
+
+/// Whether `game`'s media carry `name` of the lists above.
+pub fn carried(game: tore_formats::executable::Game, name: &str) -> bool {
+    game == tore_formats::executable::Game::FightersAnthology
+        || !FIGHTERS_ANTHOLOGY_ONLY.contains(&name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeSet;
+
+    #[test]
+    fn atf_gold_carries_every_listed_name_but_the_fighters_anthology_ones() {
+        use tore_formats::executable::Game;
+        let lists = [
+            MENU_ART,
+            DEBRIEF_ART,
+            DEBRIEF_DATA,
+            MULTIPLAYER_ART,
+            MULTIPLAYER_DATA,
+            tore_formats::ejection::RESOURCES,
+        ];
+        for name in FIGHTERS_ANTHOLOGY_ONLY {
+            assert!(lists.iter().any(|list| list.contains(&name)), "{name}");
+            assert!(carried(Game::FightersAnthology, name));
+            assert!(!carried(Game::AtfGold, name));
+        }
+        assert!(carried(Game::AtfGold, "CHOOSEAC.PIC"));
+        assert!(carried(Game::AtfGold, "DEBSCR.PIC"));
+    }
 
     #[test]
     fn every_list_holds_unique_names_a_pack_can_store() {

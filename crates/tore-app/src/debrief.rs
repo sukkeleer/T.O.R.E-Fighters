@@ -311,7 +311,16 @@ impl Debrief {
                 // Menu-only randomness; never shares state with the simulation.
                 use std::hash::BuildHasher;
                 let seed = std::collections::hash_map::RandomState::new().hash_one(());
-                BACKGROUNDS[seed as usize % BACKGROUNDS.len()].to_string()
+                // The backgrounds the pack carries: ATF Gold has only
+                // `DEBSCR` and `DEBSC3` (docs/spec/atf-gold-import.md).
+                let carried: Vec<_> = BACKGROUNDS
+                    .iter()
+                    .filter(|name| data.contains_key(**name))
+                    .collect();
+                carried
+                    .get(seed as usize % carried.len().max(1))
+                    .map_or(BACKGROUNDS[0], |name| **name)
+                    .to_string()
             },
             str::to_string,
         );

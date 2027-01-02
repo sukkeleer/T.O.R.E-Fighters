@@ -37,9 +37,16 @@ pub(crate) struct ImportOutcome {
 /// screens decode the pictures themselves with their own palettes, so nothing
 /// is kept here. A missing `CHAT.TXT` is not a failure: chat then has no quick
 /// messages.
-fn check_multiplayer_art(resources: &tore_import::Resources) -> AppResult<()> {
-    use tore_import::selection::{MULTIPLAYER_ART, MULTIPLAYER_DATA};
-    for name in MULTIPLAYER_ART.iter().chain(MULTIPLAYER_DATA) {
+fn check_multiplayer_art(
+    resources: &tore_import::Resources,
+    game: tore_formats::executable::Game,
+) -> AppResult<()> {
+    use tore_import::selection::{MULTIPLAYER_ART, MULTIPLAYER_DATA, carried};
+    for name in MULTIPLAYER_ART
+        .iter()
+        .chain(MULTIPLAYER_DATA)
+        .filter(|name| carried(game, name))
+    {
         let bytes = resources
             .get(*name)
             .ok_or_else(|| format!("cache missing multiplayer {name}; re-import media"))?;
@@ -127,8 +134,6 @@ impl Assets {
             "F18.HUD",
             "~F18H.PIC",
             "WIN01.FNT",
-            "UKR.T2",
-            "UKR.MM",
             "TORE_TERRAIN_V2",
             "SUN.SH",
             "MOON.SH",
@@ -141,23 +146,30 @@ impl Assets {
                 return Err(format!("cache missing {name}; re-import media").into());
             }
         }
-        for (code, _) in tore_formats::theater::THEATERS {
-            if !resources.contains_key(&format!("{code}.MM")) {
-                return Err(format!("cache missing {code}.MM; re-import all theaters").into());
+        // The theaters the pack's game carries in full (ATF Gold: four).
+        for code in tore_formats::theater::game_theaters(game) {
+            for name in [format!("{code}.MM"), format!("{code}.T2")] {
+                if !resources.contains_key(&name) {
+                    return Err(format!("cache missing {name}; re-import all theaters").into());
+                }
             }
         }
+        let carried = |name: &&&str| tore_import::selection::carried(game, name);
         for name in tore_import::selection::DEBRIEF_ART
             .iter()
             .chain(tore_import::selection::DEBRIEF_DATA)
+            .filter(carried)
         {
             if !resources.contains_key(*name) {
                 return Err(format!("cache missing debrief {name}; re-import media").into());
             }
         }
-        if !resources.contains_key("TVI0.PIC") {
+        if game == tore_formats::executable::Game::FightersAnthology
+            && !resources.contains_key("TVI0.PIC")
+        {
             return Err("cache missing Vietnam textures; re-import media".into());
         }
-        for id in tore_formats::aircraft::AircraftId::ALL {
+        for &id in tore_formats::aircraft::AircraftId::imported(game) {
             for name in [
                 id.hud().to_string(),
                 id.cockpit().to_string(),
@@ -177,27 +189,22 @@ impl Assets {
         }
         tore_formats::font::Font::parse(&resources["WIN11.FNT"])?;
         let mut pics = BTreeMap::new();
-        for name in tore_import::selection::MENU_ART {
+        for name in tore_import::selection::MENU_ART.iter().filter(carried) {
             let bytes = resources
                 .get(*name)
                 .ok_or_else(|| format!("menu cache missing {name}; re-import media"))?;
             pics.insert(name.to_string(), Pic::parse(bytes)?);
         }
-        check_multiplayer_art(resources)?;
+        check_multiplayer_art(resources, game)?;
         for (name, bytes) in resources.iter().filter(|(n, _)| {
             n.starts_with('$') && n.ends_with(".PIC")
                 || ["MCICONS.PIC", "FNTWPNB.PIC", "FNTWPNY.PIC"].contains(&n.as_str())
         }) {
             pics.insert(name.clone(), Pic::parse(bytes)?);
         }
-        for name in [
-            "CHOOSEV.PIC",
-            "CHOOSEAC.PIC",
-            "CHOOSE3.PIC",
-            "CHOOSEU.PIC",
-            "CHOOSEM.PIC",
-        ] {
-            let background = &pics[name];
+        let backgrounds = crate::menu::backgrounds(game);
+        for name in backgrounds {
+            let background = &pics[*name];
             if background.width != 640
                 || background.height != 480
                 || background.palette.len() != 256
@@ -205,7 +212,8 @@ impl Assets {
                 return Err("expected 640x480 menu backgrounds with full palettes".into());
             }
         }
-        let background = &pics["CHOOSEV.PIC"];
+        // The first background's palette until the menu picks its own.
+        let background = &pics[backgrounds[0]];
         let palette = background
             .palette
             .clone()
@@ -378,7 +386,12 @@ mod tests {
     #[test]
     fn a_missing_or_unreadable_piece_is_named() {
         let mut resources = Resources::new();
-        let error = check_multiplayer_art(&resources).unwrap_err().to_string();
+        let error = check_multiplayer_art(
+            &resources,
+            tore_formats::executable::Game::FightersAnthology,
+        )
+        .unwrap_err()
+        .to_string();
         assert!(
             error.contains(selection::MULTIPLAYER_ART[0]) && error.contains("re-import media"),
             "{error}"
@@ -389,7 +402,12 @@ mod tests {
         {
             resources.insert(name.to_string(), vec![0; 16]);
         }
-        let error = check_multiplayer_art(&resources).unwrap_err().to_string();
+        let error = check_multiplayer_art(
+            &resources,
+            tore_formats::executable::Game::FightersAnthology,
+        )
+        .unwrap_err()
+        .to_string();
         assert!(error.contains(selection::MULTIPLAYER_ART[0]), "{error}");
     }
 
@@ -419,7 +437,11 @@ mod tests {
                 resources.insert(name.to_string(), archive.read(name).unwrap());
             }
         }
-        check_multiplayer_art(&resources).unwrap();
+        check_multiplayer_art(
+            &resources,
+            tore_formats::executable::Game::FightersAnthology,
+        )
+        .unwrap();
         // The scroll bar's track is in the archive too (optional in a pack).
         for name in selection::SLIDER_ART {
             Pic::parse(&art.read(name).unwrap()).unwrap();

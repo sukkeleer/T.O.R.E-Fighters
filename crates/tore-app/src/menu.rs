@@ -402,6 +402,23 @@ pub(crate) struct Sprite {
     pub(crate) rgba: Vec<u8>,
     pub(crate) glyphs: Vec<[usize; 3]>,
 }
+/// The main-menu backgrounds `game` draws one of at random. ATF Gold's
+/// executable names `CHOOSE3` and `CHOOSEAC` (and `CHOOSEM`, its menu), and
+/// its archives carry only those two pictures (spec-derived,
+/// docs/spec/atf-gold-import.md, Pack check).
+pub fn backgrounds(game: tore_formats::executable::Game) -> &'static [&'static str] {
+    match game {
+        tore_formats::executable::Game::FightersAnthology => &[
+            "CHOOSEV.PIC",
+            "CHOOSEAC.PIC",
+            "CHOOSE3.PIC",
+            "CHOOSEU.PIC",
+            "CHOOSEM.PIC",
+        ],
+        tore_formats::executable::Game::AtfGold => &["CHOOSEAC.PIC", "CHOOSE3.PIC"],
+    }
+}
+
 pub struct Menu {
     pub state: State,
     /// What the multiplayer screens' kit is built from when one opens (the
@@ -518,13 +535,7 @@ impl Menu {
         Ok(())
     }
     pub fn new(mut assets: Assets, selected: Option<&str>) -> crate::AppResult<Self> {
-        let choices = [
-            "CHOOSEAC.PIC",
-            "CHOOSE3.PIC",
-            "CHOOSEU.PIC",
-            "CHOOSEM.PIC",
-            "CHOOSEV.PIC",
-        ];
+        let choices = backgrounds(assets.game);
         let background = if let Some(name) = selected {
             let name = name.to_ascii_uppercase();
             let name = if name.ends_with(".PIC") {
@@ -533,9 +544,11 @@ impl Menu {
                 format!("{name}.PIC")
             };
             if !choices.contains(&name.as_str()) {
-                return Err(
-                    "background must be CHOOSEAC, CHOOSE3, CHOOSEU, CHOOSEM, or CHOOSEV".into(),
-                );
+                let names: Vec<_> = choices
+                    .iter()
+                    .map(|choice| choice.trim_end_matches(".PIC"))
+                    .collect();
+                return Err(format!("background must be one of {}", names.join(", ")).into());
             }
             name
         } else {

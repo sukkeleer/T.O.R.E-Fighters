@@ -1299,6 +1299,37 @@ impl AircraftId {
         }
     }
     /// Exact reviewed short/long retail names, absent for the original loose fixtures.
+    /// The short and long names ATF Gold's record carries where they differ
+    /// from [`Self::reviewed_names`] (spec-derived, read from the ATF Gold
+    /// archives, docs/spec/atf-gold-import.md, Aircraft names): its long names
+    /// drop Fighters Anthology's padding (`F- 14D Tomcat`) and `(AIR)` tags.
+    /// Only the names differ; the record is read as the same identity.
+    pub fn atf_gold_names(self) -> Option<(&'static str, &'static str)> {
+        match self {
+            Self::F14 => Some(("F-14", "F-14D Tomcat")),
+            Self::F22 => Some(("F-22", "F-22A")),
+            Self::E3 => Some(("E-3", "E-3 (AWACS) Sentry")),
+            Self::Il76 => Some(("IL-76", "IL-76 Mainstay")),
+            Self::E2 => Some(("E-2C", "E-2C Hawkeye")),
+            Self::A7 => Some(("A-7", "A-7E Corsair II")),
+            Self::F15 => Some(("F-15", "F-15C Eagle")),
+            Self::F16C => Some(("F-16C", "F-16C Falcon")),
+            Self::F16A => Some(("F-16", "F-16A Falcon")),
+            Self::F15E => Some(("F-15E", "F-15E Strike Eagle")),
+            Self::F5E => Some(("F-5", "F-5E Tiger")),
+            Self::B2 => Some(("B-2", "B-2 Spirit")),
+            Self::B1b => Some(("B-1B", "B-1B Lancer")),
+            Self::Tu26 => Some(("Tu-26", "Tu-26 Backfire-C")),
+            Self::Tu95 => Some(("Tu-95", "Tu-95 Bear-H")),
+            Self::F15j => Some(("F-15J", "F-15J Eagle")),
+            Self::F18c => Some(("F/A-18C", "F/A-18C Hornet")),
+            Self::F16e => Some(("F-16", "F-16A (Desert) Falcon")),
+            Self::F16f => Some(("F-16", "F-16A (Forest) Falcon")),
+            Self::F5ee => Some(("F-5", "F-5E (Desert) Tiger")),
+            Self::F5ev => Some(("F-5", "F-5E (Snow) Tiger")),
+            _ => None,
+        }
+    }
     pub fn reviewed_names(self) -> Option<(&'static str, &'static str)> {
         match self.source() {
             Self::F14 => Some(("F-14", "F- 14D Tomcat")),
@@ -1766,7 +1797,10 @@ impl Aircraft {
             return Err(invalid("aircraft identity must name its PT resource"));
         }
         let expected_names = id.reviewed_names();
-        if expected_names.is_some_and(|(short, long)| names[0] != short || names[1] != long) {
+        let named = |pair: Option<(&str, &str)>| {
+            pair.is_some_and(|(short, long)| names[0] == short && names[1] == long)
+        };
+        if expected_names.is_some() && !named(expected_names) && !named(id.atf_gold_names()) {
             return Err(invalid("unreviewed FA aircraft variant"));
         }
         let resolve = |t: &Token| -> Result<Option<String>> {
@@ -2746,6 +2780,24 @@ mod profile_tests {
             assert!(fa.contains(&name) && !atf.contains(&name), "{name}");
         }
         assert!(atf.contains(&"&AIREXP1.11K") && atf.contains(&"&AIREXP2.11K"));
+    }
+    #[test]
+    fn atf_gold_names_differ_from_the_reviewed_ones_only_in_the_long_name() {
+        let renamed: Vec<_> = AircraftId::ALL
+            .into_iter()
+            .filter_map(|id| id.atf_gold_names().map(|names| (id, names)))
+            .collect();
+        assert_eq!(renamed.len(), 21);
+        for (id, (short, long)) in renamed {
+            assert!(AircraftId::ATF_GOLD.contains(&id), "{id:?}");
+            let (fa_short, fa_long) = id.reviewed_names().unwrap();
+            assert_eq!(short, fa_short, "{id:?}");
+            assert_ne!(long, fa_long, "{id:?}");
+        }
+        assert_eq!(
+            AircraftId::F14.atf_gold_names(),
+            Some(("F-14", "F-14D Tomcat"))
+        );
     }
     #[test]
     fn each_game_imports_its_own_aircraft_list() {

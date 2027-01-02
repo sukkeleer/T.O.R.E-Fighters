@@ -335,10 +335,75 @@ What this means for the port, in order:
    equals FA's except that six rows drop `&AIREXP3`, `4` and `5`.
 3. Ground-target templates: find ATF Gold's template table in `atf.exe`
    (research, like the creator lists).
-4. Pack check per game: read the game from the pack's source entry and
-   check that game's lists (aircraft, theaters, the seven FA-only files).
+4. (Done, see Pack check.) Pack check per game: read the game from the
+   pack's source entry and check that game's lists (aircraft, theaters,
+   the seven FA-only files).
 5. After these, parse checks on present files, then a first load in the
    game.
+
+## Pack check
+
+Research and code of 2027-01-02. The game's pack check (`tore-app`
+`assets.rs`, `Assets::decode`) now reads the pack's game (`Assets::game`,
+from the source entry) and checks that game's lists:
+
+- Theaters: `theater::game_theaters(game)`, each `.MM` and `.T2` (FA: the
+  sixteen, as before by `.MM`; ATF Gold: `BAL`, `EGY`, `FRA`, `VLA`). The
+  fixed `UKR.T2`/`UKR.MM` and the `TVI0.PIC` check stay Fighters
+  Anthology's.
+- Aircraft: `AircraftId::imported(game)`.
+- Menu, debrief and multiplayer lists: less
+  `selection::FIGHTERS_ANTHOLOGY_ONLY` for ATF Gold
+  (`selection::carried`).
+- Main-menu backgrounds: `menu::backgrounds(game)`. Both ATF builds name
+  `CHOOSE3`, `CHOOSEM` and `CHOOSEAC` together (disc `0xd8ce0`, Patch 2
+  `0xe1520` in the file) and the archives carry `CHOOSE3.PIC`,
+  `CHOOSEAC.PIC` and `CHOOSEM.MNU`, so ATF Gold's backgrounds are
+  `CHOOSEAC` and `CHOOSE3`. The menu palette before a background is chosen
+  is the first background's (FA: `CHOOSEV`, as before).
+- Debrief backgrounds: the debrief draws one of those the pack carries.
+  Both ATF builds name `DEBSCR` and `DEBSC3` beside `BRIEFSCR` and
+  `BRIEFSC3` (disc `0xd8d80`, Patch 2 `0xe15c0`).
+
+The developer snapshot paths that name `DEBSCV.PIC` and the preview tools
+that default to `UKR` stay Fighters Anthology's.
+
+### Aircraft names
+
+With the lists per game, the pack check stopped on 21 of the 53 ATF Gold
+records: "unreviewed FA aircraft variant". The record's short name equals
+the reviewed one, but its long name differs: Fighters Anthology's carry
+padding (`F- 14D Tomcat`, `F-  5E Tiger`) or an `(AIR)` tag
+(`E-3 AWACS Sentry (AIR)`), ATF Gold's do not (`F-14D Tomcat`,
+`E-3 (AWACS) Sentry`), and the F-22's is `F-22A` for `F- 22A Raptor`.
+`AircraftId::atf_gold_names` holds ATF Gold's pair for those 21, and the
+parser accepts either reviewed pair. Read from the Patch 2 archives; every
+one of the 53 records then parses.
+
+### Disc data and Patch 2 data differ
+
+The importer's research above read the installed Patch 2 archives. The
+disc's archives (inside `SETUP.ESA`) are the 1.00 data, and they are not
+the same:
+
+- `ATF_1`: 959 entries in both; 2 pictures differ.
+- `ATF_2`: 4215 entries on the disc, 4187 installed. Every record and
+  module differs (all `.PT`, `.JT`, `.NT`, `.OT`, `.SEE`, `.ECM`, `.GAS`,
+  `.HUD`, `.DLG`, `.MNU`, `.CAM`, `.MC`; 28 of 247 `.M`; 2 of 11 `.TXT`).
+  Patch 2 rebuilt them.
+- 28 entries are on the disc only: Quick Mission templates for Kurile
+  (`~QK*`), Ukraine (`~QU*`) and FA's Vietnam (`~QV` `AAA`, `BARG`,
+  `BRDG`, `BUNK`, `CARGO`, `COMM`, `SAM`, `STRG`, `TRUCK`). The survey's
+  "needed by `~QVAAA.M`" gaps came from these.
+- Four disc dialogs have no `CODE` section (sections `.reloc`, `$$DOSX`
+  only): `NETIPX2.DLG`, `NETJOIN.DLG`, `NETNEW.DLG`, `NEWNET.DLG`. The pack
+  check stops on `NEWNET.DLG` when importing from the disc. The Patch 2
+  copies have one and parse, as do all 88 Patch 2 dialogs and 12 menus.
+
+So an import from the disc reads 1.00 data, while the game the owner plays
+is Patch 2. Importing the installed folder reads Patch 2 data; it needs
+the Windows 11 fixed `atf.exe` (`1a8408d7...`) accepted, whose data
+section and table addresses equal Patch 2's (owner decision).
 
 ## What the import needs
 
