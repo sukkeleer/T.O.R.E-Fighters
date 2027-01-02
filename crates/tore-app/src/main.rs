@@ -12475,6 +12475,9 @@ fn run(event_loop: &mut Option<EventLoop<()>>, session: Session) -> AppResult<Ou
     let mut snapshot_state = String::from("normal");
     let mut background = None;
     let mut theater_code = String::from("UKR");
+    // Whether --theater was given; otherwise the start theater follows the
+    // pack's game.
+    let mut theater_requested = false;
     let mut aircraft_id = tore_formats::aircraft::AircraftId::F18;
     // Whether --aircraft was given, for probes that cover one aircraft only.
     let mut aircraft_requested = false;
@@ -13171,7 +13174,8 @@ fn run(event_loop: &mut Option<EventLoop<()>>, session: Session) -> AppResult<Ou
                 theater_code = args
                     .next()
                     .ok_or("--theater needs a code")?
-                    .to_ascii_uppercase()
+                    .to_ascii_uppercase();
+                theater_requested = true;
             }
             "--window-size" => {
                 let size = args.next().ok_or("--window-size needs WIDTHxHEIGHT")?;
@@ -14246,6 +14250,12 @@ Weather: --weather-condition 0..5 selects one of the six source choices (clear, 
     diagnostics::stage_done();
     if import_only {
         return Ok(Outcome::Done);
+    }
+    // A pack without Ukraine (ATF Gold) starts in its game's first theater
+    // (opinionated: ATF Gold's own start theater is untraced).
+    let theaters = tore_formats::theater::game_theaters(assets.game);
+    if !theater_requested && !theaters.contains(&theater_code.as_str()) {
+        theater_code = theaters[0].to_string();
     }
     if let Some(out) = animation_probe {
         aircraft_animation_probe::run(&assets.theater_resources, aircraft_id, &out)?;
@@ -15340,9 +15350,14 @@ Weather: --weather-condition 0..5 selects one of the six source choices (clear, 
         }
     };
     diagnostics::stage_done();
-    // Saved previews stay reproducible; normal launches randomly select all five.
+    // Saved previews stay reproducible (Fighters Anthology: CHOOSEV); normal
+    // launches randomly select one of the game's backgrounds.
     if snapshot.is_some() && background.is_none() {
-        background = Some("CHOOSEV".into());
+        background = Some(
+            menu::backgrounds(assets.game)[0]
+                .trim_end_matches(".PIC")
+                .into(),
+        );
     }
     diagnostics::stage("terrain construction");
     let mut world =

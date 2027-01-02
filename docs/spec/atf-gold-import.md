@@ -401,7 +401,7 @@ the same:
   copies have one and parse, as do all 88 Patch 2 dialogs and 12 menus.
 
 So an import from the disc reads 1.00 data, while the game the owner plays
-is Patch 2. Importing the installed folder reads Patch 2 data; it needs
+is Patch 2. (Resolved below: the installed game is now the source.) Importing the installed folder reads Patch 2 data; it needs
 the Windows 11 fixed `atf.exe` (`1a8408d7...`) accepted, whose data
 section and table addresses equal Patch 2's (owner decision).
 
@@ -424,3 +424,26 @@ section and table addresses equal Patch 2's (owner decision).
    70 Fighters Anthology identities can be imported from ATF Gold, five of
    them with the HUD the ATF record names; 47 ATF-only records have no
    identity yet.
+
+## Installed Patch 2 with the Windows 11 fix
+
+Owner decision of 2027-01-02: import from the installed, patched game. Its
+`atf.exe` (`1a8408d7...`) carries the community Windows 11 fix. Compared
+with Patch 2's (`b13aa518...`, kept as `atf.exe.bak`), the file has the same
+size and differs in 30 bytes in 24 runs, all in `.text` between `0x45d060`
+and `0x45d71e`: each `cli` (`fa`) or `sti` (`fb`) made `nop` (`90`). No byte
+of any data table changes, so `Build::AtfPatch2Win11` has Patch 2's layout
+in every address (spec-derived; the test checks the two layouts are equal
+but for build, name and hash).
+
+Result, importing `game/` with `--import-only`: the pack is written. The
+game then loads it (pack check passes), starts in ATF Gold's first theater
+(`BAL`, opinionated, since ATF Gold's own start theater is untraced) when
+`--theater` is not given, and the snapshot background is the game's first
+(FA: `CHOOSEV`, as before). Main menu, outside view and cockpit of the
+F/A-18D in `BAL` render from ATF Gold's data.
+
+Open, seen on that run: `BAL` places `HAWKRDR.NT` surface units, which ATF
+Gold's archives lack ("does not aim: missing HAWKRDR.NT"). They do not stop
+the load.
+

@@ -249,7 +249,9 @@ mod tests {
         let data_va = match build.build {
             crate::executable::Build::Patch102F => 0x500000,
             crate::executable::Build::Disc10 => 0x500000 - 0x4710,
-            crate::executable::Build::AtfDisc100 | crate::executable::Build::AtfPatch2 => 0x500000,
+            crate::executable::Build::AtfDisc100
+            | crate::executable::Build::AtfPatch2
+            | crate::executable::Build::AtfPatch2Win11 => 0x500000,
         };
         let mut code = vec![0u8; build.creator_targets + 64 - code_va];
         let mut data = vec![0u8; thunks * 16];
@@ -302,11 +304,14 @@ mod tests {
 
     #[test]
     fn atf_gold_builds_read_four_target_lists() {
-        let [disc, patch] = crate::executable::ATF_LAYOUTS;
+        let [disc, patch, fixed] = crate::executable::ATF_LAYOUTS;
         let (a, b) = (
             Options::parse_with(&disc, &image(&disc)).unwrap(),
             Options::parse_with(&patch, &image(&patch)).unwrap(),
         );
+        let c = Options::parse_with(&fixed, &image(&fixed)).unwrap();
+        assert_eq!(b.fields, c.fields);
+        assert_eq!(b.targets, c.targets);
         assert_eq!(a.fields, b.fields);
         assert_eq!(a.targets, b.targets);
         assert_eq!(a.targets.len(), 4);

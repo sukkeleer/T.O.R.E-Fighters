@@ -20,6 +20,10 @@ pub enum Build {
     AtfDisc100,
     /// ATF Gold 1.00F Patch 2, as installed by the retail patch.
     AtfPatch2,
+    /// ATF Gold 1.00F Patch 2 with the community Windows 11 fix: thirty
+    /// `cli`/`sti` bytes in code at `0x45d060..0x45d71e` made `nop`, every
+    /// other byte Patch 2's (docs/spec/atf-gold-import.md, Build identities).
+    AtfPatch2Win11,
 }
 
 /// Which game of the engine family an executable belongs to.
@@ -100,7 +104,7 @@ pub const LAYOUTS: [Layout; 2] = [
 /// Reviewed ATF Gold builds: docs/spec/atf-gold-import.md. Kept apart from
 /// [`LAYOUTS`] so a Fighters Anthology source is never read at ATF addresses.
 /// Both carry the same creator, cloud and flare tables; only addresses differ.
-pub const ATF_LAYOUTS: [Layout; 2] = [
+pub const ATF_LAYOUTS: [Layout; 3] = [
     Layout {
         build: Build::AtfDisc100,
         game: Game::AtfGold,
@@ -131,6 +135,23 @@ pub const ATF_LAYOUTS: [Layout; 2] = [
         flare_records: 0x4ec8e8,
         radio_shift: None,
     },
+    // The Windows 11 fix changes no byte of any table below, so every
+    // address is Patch 2's.
+    Layout {
+        build: Build::AtfPatch2Win11,
+        game: Game::AtfGold,
+        name: "ATF Gold 1.00F Patch 2 (Windows 11 fix)",
+        sha256: "1a8408d77269f485106c13fa9972f8a81f41f546577fff3614b7e7f83c3795af",
+        size: 1_170_944,
+        creator_fields: 0x429370,
+        creator_sentinels: [0x429297, 0x4292e9],
+        creator_targets: 0x429460,
+        creator_target_lists: 4,
+        cloud_call: 0x4949ca,
+        cloud_records: 0x4ec2e0,
+        flare_records: 0x4ec8e8,
+        radio_shift: None,
+    },
 ];
 
 /// SHA-256 of a byte slice, for naming a source build. Not authentication.
@@ -151,7 +172,7 @@ pub fn identify(exe: &[u8]) -> Result<&'static Layout> {
         .find(|l| l.sha256 == hash)
         .ok_or_else(|| {
             invalid(&format!(
-                "executable build {hash} has not been reviewed; only FA.EXE 1.0 (disc) and 1.02F, and ATF.EXE 1.00 (disc) and 1.00F Patch 2 are"
+                "executable build {hash} has not been reviewed; only FA.EXE 1.0 (disc) and 1.02F, and ATF.EXE 1.00 (disc), 1.00F Patch 2 and Patch 2 with the Windows 11 fix are"
             ))
         })
 }
@@ -221,9 +242,21 @@ mod tests {
     }
     #[test]
     fn atf_gold_builds_are_distinct_from_fighters_anthology() {
-        let [disc, patch] = ATF_LAYOUTS;
+        let [disc, patch, fixed] = ATF_LAYOUTS;
         assert_eq!(disc.name, "ATF Gold 1.00 (disc)");
         assert_eq!(patch.name, "ATF Gold 1.00F Patch 2");
+        assert_eq!(fixed.name, "ATF Gold 1.00F Patch 2 (Windows 11 fix)");
+        // The fix moves nothing the importer reads.
+        assert_eq!(
+            Layout {
+                build: patch.build,
+                name: patch.name,
+                sha256: patch.sha256,
+                ..fixed
+            },
+            patch
+        );
+        assert_ne!(fixed.sha256, patch.sha256);
         for atf in ATF_LAYOUTS {
             assert_eq!(atf.game, Game::AtfGold);
             assert_eq!(atf.creator_target_lists, 4);

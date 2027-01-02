@@ -44,6 +44,8 @@ pub enum Build {
     AtfDisc100,
     /// ATF Gold 1.00F Patch 2.
     AtfPatch2,
+    /// ATF Gold 1.00F Patch 2 with the Windows 11 fix (the same data).
+    AtfPatch2Win11,
 }
 
 impl Build {
@@ -55,6 +57,7 @@ impl Build {
             Self::V102F => "1.02F",
             Self::AtfDisc100 => "ATF Gold 1.00 (disc)",
             Self::AtfPatch2 => "ATF Gold 1.00F Patch 2",
+            Self::AtfPatch2Win11 => "ATF Gold 1.00F Patch 2 (Windows 11 fix)",
         }
     }
 
@@ -64,7 +67,7 @@ impl Build {
             Self::Disc10 => "1.0",
             Self::V102F => "1.02F",
             Self::AtfDisc100 => "ATF Gold 1.00",
-            Self::AtfPatch2 => "ATF Gold 1.00F",
+            Self::AtfPatch2 | Self::AtfPatch2Win11 => "ATF Gold 1.00F",
         }
     }
 
@@ -72,15 +75,23 @@ impl Build {
     pub fn game(self) -> tore_formats::executable::Game {
         match self {
             Self::Disc10 | Self::V102F => tore_formats::executable::Game::FightersAnthology,
-            Self::AtfDisc100 | Self::AtfPatch2 => tore_formats::executable::Game::AtfGold,
+            Self::AtfDisc100 | Self::AtfPatch2 | Self::AtfPatch2Win11 => {
+                tore_formats::executable::Game::AtfGold
+            }
         }
     }
 
     /// The build named by `name` (as in [`Build::name`]).
     pub fn from_name(name: &str) -> Option<Self> {
-        [Self::Disc10, Self::V102F, Self::AtfDisc100, Self::AtfPatch2]
-            .into_iter()
-            .find(|build| build.name() == name)
+        [
+            Self::Disc10,
+            Self::V102F,
+            Self::AtfDisc100,
+            Self::AtfPatch2,
+            Self::AtfPatch2Win11,
+        ]
+        .into_iter()
+        .find(|build| build.name() == name)
     }
 }
 
@@ -290,6 +301,7 @@ mod tests {
             (Build::V102F, Game::FightersAnthology),
             (Build::AtfDisc100, Game::AtfGold),
             (Build::AtfPatch2, Game::AtfGold),
+            (Build::AtfPatch2Win11, Game::AtfGold),
         ] {
             assert_eq!(build.game(), game);
             let source = Source::parse(&Source::of_import(build).encode()).unwrap();
